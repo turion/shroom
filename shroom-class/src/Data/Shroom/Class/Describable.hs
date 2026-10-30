@@ -13,7 +13,12 @@ of them is an orphan.
 "Data.Shroom.Class" re-exports everything here.
 -}
 module Data.Shroom.Class.Describable (
+  -- * Describable
+
+  -- ** The class
   Describable (..),
+
+  -- ** Referenced types
   Described (..),
   reach,
   reachableTypes,

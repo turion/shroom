@@ -49,12 +49,19 @@ module Data.Shroom.Class (
   Describable (..),
   Surveyable (..),
 
-  -- * Structural properties: the default
+  -- * Properties
+
+  -- ** Structural properties: the default
   Structural,
   structuralHolds,
   describeStructural,
   PropertyDefault (..),
   PropertyOf,
+
+  -- ** Properties as values
+  PropertyCheck (..),
+  typeProperties,
+  propertyLines,
 
   -- * Helpers for hand-written instances
   Described (..),
@@ -62,11 +69,6 @@ module Data.Shroom.Class (
   reachableTypes,
   everyHolds,
   describeEvery,
-
-  -- * Properties as values
-  PropertyCheck (..),
-  typeProperties,
-  propertyLines,
 
   -- * Rendering a type for the model
   description,

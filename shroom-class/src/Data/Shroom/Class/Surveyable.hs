@@ -15,18 +15,29 @@ that none of them is an orphan.
 "Data.Shroom.Class" re-exports everything here.
 -}
 module Data.Shroom.Class.Surveyable (
+  -- * Surveyable
   Surveyable (..),
   typeProperties,
-  Structural,
-  structuralHolds,
-  describeStructural,
-  PropertyDefault (..),
-  PropertyOf,
+
+  -- * Property machinery
+
+  -- ** Lifting element properties into containers
   everyHolds,
   describeEvery,
+
+  -- ** Structural properties
+  Structural,
+  PropertyOf,
+  structuralHolds,
+  describeStructural,
+  fieldNameAt,
+
+  -- ** Defaults of the methods of Surveyable
+  PropertyDefault (..),
+
+  -- * Rendering a type for the model
   description,
   annotateFieldTypes,
-  fieldNameAt,
 ) where
 
 -- base
