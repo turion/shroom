@@ -257,7 +257,8 @@ class (Describable a, Universe (Property a)) => Surveyable a where
   propertyHolds = defaultHolds
 
   {- | Human-readable description of a property, used in the prompt, or
-    'Nothing' for none. Written out unless 'Property' is its default or 'Void'.
+    'Nothing' for none. A property without a description is still checked
+    by 'propertyHolds'. Written out unless 'Property' is its default or 'Void'.
   -}
   describeProperties :: Proxy a -> Property a -> Maybe Text
   default describeProperties :: (PropertyDefault (Property a) a) => Proxy a -> Property a -> Maybe Text

@@ -39,9 +39,11 @@ positionally. Reading a field needs @OverloadedRecordDot@.
 -}
 data PropertyCheck a = PropertyCheck
   { description :: Maybe Text
-  {- ^ What the model is told about this property, to help it create values
-  that satisfy it, e.g. @Just "The number should be even"@. 'Nothing':
-  left out of the prompt's property list.
+  {- ^ The text the model is told about this property, to help it create
+  values that satisfy it, e.g. @Just "The number should be even"@. With
+  'Nothing' the property is left out of the prompt but still checked. A reply
+  that breaks it gets a repair turn, and is refused once the retries are
+  spent.
   -}
   , holds :: a -> Bool
   -- ^ Whether the property holds of a value, e.g. 'even'.

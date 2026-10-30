@@ -11,6 +11,16 @@
   needs a `Surveyable` one (`type Property X = Void` is enough). A type recursive through a
   container (`data Tree = Node [Tree]`) now hangs before any request is sent, like a directly
   recursive one, and needs the same opt-out. `shroom-class`'s changelog has the details.
+* **Behaviour change: a property whose `describeProperties` is `Nothing` is now enforced.** Until
+  now the retry loop and `improve` checked a reply against the described properties only, so a
+  property without a description was never enforced, whatever its `propertyHolds` said. Every
+  property is checked now: a reply that breaks one is retried, its repair message adds a line
+  saying that a property without a description was violated (the described ones are worded as
+  before), and once the retries are spent the request fails with "Property validation failed",
+  and an `improve` reply with a `fine` verdict about such a value is not accepted. So a request
+  that succeeded before can now fail. A user who wrote `Nothing` to switch a property off must
+  return `True` from `propertyHolds` instead; `Nothing` now only keeps a property out of the
+  prompt.
 * The bounds admit aeson 2.3, containers 0.8 and time 1.16.
 * aeson 2.2.5.1 is the lowest admitted version, since older ones are open to a denial of service
   through JSON numbers with huge negative exponents, [HSEC-2026-0007](https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html).
