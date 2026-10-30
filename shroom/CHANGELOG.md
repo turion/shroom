@@ -2,6 +2,15 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: container fields have their elements' properties, and `Promptable` of `[a]`,
+  `NonEmpty a`, `Set a` and `Maybe a` now needs `Surveyable a`** (it was `Describable a`; the
+  `Surveyable` instances of the four need it too). A bare prompt of such a container, and a container
+  field of a type with the structural default, tells the model the element's properties under a
+  label ("Every element: …", "If present: …") and checks them on every element, so a reply that was
+  accepted before can get a repair turn. An element type that has only a `Describable` instance
+  needs a `Surveyable` one (`type Property X = Void` is enough). A type recursive through a
+  container (`data Tree = Node [Tree]`) now hangs before any request is sent, like a directly
+  recursive one, and needs the same opt-out. `shroom-class`'s changelog has the details.
 * The bounds admit aeson 2.3, containers 0.8 and time 1.16.
 * aeson 2.2.5.1 is the lowest admitted version, since older ones are open to a denial of service
   through JSON numbers with huge negative exponents, [HSEC-2026-0007](https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html).

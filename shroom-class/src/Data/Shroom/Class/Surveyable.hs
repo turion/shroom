@@ -169,28 +169,47 @@ instance Surveyable Booking where
 
 All four equations are needed, or the instance is an incomplete pattern match.
 
-== Container fields contribute no properties
+== Container fields have their elements' properties
 
 If a field of your type is a list, a 'NonEmpty', a 'Set' or a 'Maybe', then
-under a bare instance the properties of its elements are neither checked nor
-told to the model: a @[Speaker]@ or a @Maybe Name@ field contributes none,
-whatever properties @Speaker@ and @Name@ have. Lift them by hand with
-'everyHolds' and 'describeEvery' in a custom 'Property', as the @Speakers@
-example under 'everyHolds' does: it combines the type's own property with the
-element's property. Add a @t'Structural'@ half for the type, as above, only
-where the properties of the type's own fields are wanted too.
+under a bare instance the properties of its elements are properties of the
+whole value. A @[Speaker]@ field contributes every property of @Speaker@: the
+model is told it under a label, \"Every element\", and every element is
+checked. A @Maybe Name@ field does the same under the label \"If present\", and
+holds vacuously for 'Nothing'. The element type needs a 'Surveyable' instance,
+not only a 'Describable' one. A container of your own can have the same
+behaviour, see 'everyHolds'.
 
 == Recursive types
 
 A type that is directly or mutually recursive must not use the structural
-default. \"Directly recursive\" means a field of its own type that is not under a
-list, 'NonEmpty' or 'Maybe', like the @Neg Expr@ in @data Expr = Lit Int | Neg
-Expr@; \"mutually recursive\" means the same through another type's bare
-instance. With a bare @instance Surveyable Expr@, 'Data.Shroom.Class.Surveyable.description' and the
-@shroom@ package's check of a value's properties never finish, because the
+default. \"Directly recursive\" means a field of its own type, also under a
+list, 'NonEmpty', 'Set' or 'Maybe', like the @Neg Expr@ in @data Expr = Lit Int
+| Neg Expr@ or the @[Tree]@ in @data Tree = Node [Tree]@, since a container has
+its element's properties. \"Mutually recursive\" means the same through another
+type's bare instance. With a bare @instance Surveyable Expr@, 'Data.Shroom.Class.Surveyable.description' and
+the @shroom@ package's check of a value's properties never finish, because the
 properties of @Expr@ contain the properties of @Expr@. Opt out on the recursive
 type with @type Property Expr = Void@, or give it a custom 'Property' that does
 not contain @t'Structural' Expr@.
+
+To keep the other properties of a recursive type, name the properties of its
+other fields and check the recursive field with 'everyHolds'. A section of a
+report has a title and subsections:
+
+@
+data Section = Section { heading :: Title, subsections :: [Section] }
+
+instance Surveyable Section where
+  type Property Section = TitleProperty
+  propertyHolds section p = propertyHolds (heading section) p && everyHolds (subsections section) p
+  describeProperties _ = describeProperties $ Proxy \@Title
+@
+
+The properties of the @Title@ are now the properties of the @Section@. They are
+checked on the heading and, recursively, on every subsection, which ends on a
+finite value. Name the concrete property type of @Title@ here, not @Property
+Title@, which needs @UndecidableInstances@ in your module.
 
 == A field of a type without shroom classes
 
@@ -297,21 +316,29 @@ instance Surveyable UTCTime where
 instance Surveyable Day where
   type Property Day = Void
 
--- | A list has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
-instance (Describable a) => Surveyable [a] where
-  type Property [a] = Void
+-- | A list has the properties of its elements, checked on every element.
+instance (Surveyable a) => Surveyable [a] where
+  type Property [a] = Property a
+  propertyHolds = everyHolds
+  describeProperties _ = describeEvery "Every element" (Proxy @a)
 
--- | A non-empty list has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
-instance (Describable a) => Surveyable (NonEmpty a) where
-  type Property (NonEmpty a) = Void
+-- | A non-empty list has the properties of its elements, checked on every element.
+instance (Surveyable a) => Surveyable (NonEmpty a) where
+  type Property (NonEmpty a) = Property a
+  propertyHolds = everyHolds
+  describeProperties _ = describeEvery "Every element" (Proxy @a)
 
--- | A set has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
-instance (Describable a) => Surveyable (Set a) where
-  type Property (Set a) = Void
+-- | A set has the properties of its elements, checked on every element.
+instance (Surveyable a) => Surveyable (Set a) where
+  type Property (Set a) = Property a
+  propertyHolds = everyHolds
+  describeProperties _ = describeEvery "Every element" (Proxy @a)
 
--- | An optional value has no properties of its own. The properties of its element are not lifted, see 'Surveyable'.
-instance (Describable a) => Surveyable (Maybe a) where
-  type Property (Maybe a) = Void
+-- | An optional value has the properties of its element, checked if it is present.
+instance (Surveyable a) => Surveyable (Maybe a) where
+  type Property (Maybe a) = Property a
+  propertyHolds = everyHolds
+  describeProperties _ = describeEvery "If present" (Proxy @a)
 
 -- | Forwards to the wrapped type, see the 'Describable' instance.
 instance (Surveyable a, ToJSON (Generically a)) => Surveyable (Generically a) where
@@ -321,8 +348,28 @@ instance (Surveyable a, ToJSON (Generically a)) => Surveyable (Generically a) wh
   examples _ = S.mapMonotonic Generically (examples (Proxy @a))
 
 {- | Check that one of an element type's properties holds for every element
-of a container. Use it to lift the element's properties into the container's
-own 'Property' type, as one side of an 'Either':
+of a container, vacuously for an empty one and for 'Nothing'. Together with
+'describeEvery' it gives a container the properties of its elements, as the
+instances for lists, 'NonEmpty', 'Set' and 'Maybe' do.
+
+A 'Foldable' container of your own gets the same from three lines of its
+instance. A roster of entries:
+
+@
+instance (Surveyable a) => Surveyable (Roster a) where
+  type Property (Roster a) = Property a
+  propertyHolds = everyHolds
+  describeProperties _ = describeEvery \"Every entry\" $ Proxy \@a
+@
+
+A field of type @Roster Speaker@ then contributes the properties of @Speaker@
+to the structural default of the type that holds it. A type recursive through
+such a container needs the opt-out that 'Surveyable' describes for recursive
+types.
+
+The same pair lifts the element's properties into a custom 'Property', as one
+side of an 'Either', when a container has properties of its own besides those
+of its elements:
 
 @
 instance Surveyable Speakers where
@@ -336,18 +383,18 @@ instance Surveyable Speakers where
 In the @type Property@ instance, name the element's concrete property type (here
 @SpeakerProperty@) rather than writing @Property Speaker@: GHC rejects the
 latter without @UndecidableInstances@, as a type family application is no
-smaller than the instance's own left-hand side.
-
-The elements of a container are otherwise neither described nor checked, see
-'Surveyable'. Vacuously 'True' for an empty container.
+smaller than the instance's own left-hand side. Do not combine such a lift with
+@t'Structural' X@ for a container field of @X@ whose element properties it
+lifts. The structural default already tells and checks them, so they would be
+told and checked twice.
 -}
 everyHolds :: (Foldable f, Surveyable a) => f a -> Property a -> Bool
 everyHolds xs p = all (`propertyHolds` p) xs
 
 {- | Describe an element's property as a property of every element of a
-container, to be used from 'describeProperties' alongside 'everyHolds'.
-Returns 'Nothing' when the element has no description for the property.
-See 'everyHolds' for the pattern.
+container, the partner of 'everyHolds'. Returns 'Nothing' when the element has no
+description for the property, so a container tells nothing where its element
+tells nothing.
 -}
 describeEvery ::
   (Surveyable a) =>

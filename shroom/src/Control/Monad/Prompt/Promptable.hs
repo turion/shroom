@@ -165,9 +165,10 @@ the records and sums whose parts must cohere.
 === The limits of the strategy
 
 A field of a container type is prompted whole, in one
-request for the container, and the properties of its elements are neither checked
-nor told to the model, as for any container field (see "Data.Shroom.Class").
-A recursive type needs the opt-out that "Data.Shroom.Class" describes. Anthropic's
+request for the container. The container still has the properties of its
+elements: the model is told them with a label, and every element is checked
+(see "Data.Shroom.Class"). A recursive type needs the opt-out that
+"Data.Shroom.Class" describes, also when it recurses through a container. Anthropic's
 structured outputs do not support recursive schemas, so such a type fails against
 Claude even with it.
 
@@ -300,17 +301,17 @@ instance Promptable UTCTime
 -- | Default prompt.
 instance Promptable Day
 
--- | Default prompt, for a list of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable [a]
+-- | Default prompt, for a list of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable [a]
 
--- | Default prompt, for a non-empty list of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable (NonEmpty a)
+-- | Default prompt, for a non-empty list of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable (NonEmpty a)
 
--- | Default prompt, for a set of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a, Ord a) => Promptable (Set a)
+-- | Default prompt, for a set of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a, Ord a) => Promptable (Set a)
 
--- | Default prompt, for an optional value described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable (Maybe a)
+-- | Default prompt, for an optional value described by @a@. The properties of @a@ are told to the model and checked on the value, if there is one.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable (Maybe a)
 
 -- * The constructor choice
 

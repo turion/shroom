@@ -2,6 +2,27 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: container fields have their elements' properties, and the container instances need
+  `Surveyable a`.** The `Surveyable` instances of `[a]`, `NonEmpty a`, `Set a` and `Maybe a` now have
+  `Property (f a) = Property a`: each property of the element is told to the model under a label
+  ("Every element: …", for `Maybe` "If present: …") and checked on every element, vacuously for
+  `Nothing` and an empty container. So under a bare instance (the structural default), a
+  `[Speaker]` or `Maybe Name` field now contributes its element's properties to the type's
+  `description` and checks, as `Field speakers: Every element: …`. **A reply that was accepted
+  before can now fail a property of an element and get a repair turn.** The instances' context is
+  now `Surveyable a` instead of `Describable a`, so an element type that has only a `Describable`
+  instance (the field of a type with a bare `Surveyable` instance, or a bare `[Foo]`) needs a
+  `Surveyable` instance as well (`type Property Foo = Void` is enough). One definition, `everyHolds`
+  with `describeEvery` over any `Foldable`, backs the four, and a container of your own can call the
+  same two from its instance (`propertyHolds = everyHolds`, `describeProperties _ = describeEvery
+  "Every entry" (Proxy @a)`, with `type Property (Roster a) = Property a`). Nothing needs lifting by
+  hand any more: a hand-written lift of such a field combined with `Structural X` would tell and
+  check each element property twice. **A type recursive through a container** (`data Tree = Node
+  [Tree]`) now hangs with a bare instance, like a directly recursive one, and needs the same opt-out
+  (`type Property X = Void` or a custom `Property`). To keep the type's other properties, name the
+  properties of its non-recursive fields and check the recursive field with `everyHolds`; the
+  `Surveyable` Haddock shows it for `data Section = Section {heading :: Title, subsections ::
+  [Section]}`. Part of <https://github.com/turion/shroom/issues/18>.
 * **`Data.Shroom.Class` is split into a module per class; it still exports everything.** The new
   `Data.Shroom.Class.Describable` holds the class `Describable`, its helpers (`Described`, `reach`,
   `reachableTypes`) and every `Describable` instance; `Data.Shroom.Class.Surveyable` holds the class
