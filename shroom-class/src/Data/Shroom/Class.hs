@@ -62,6 +62,11 @@ module Data.Shroom.Class (
   everyHolds,
   describeEvery,
 
+  -- * Properties as values
+  PropertyCheck (..),
+  typeProperties,
+  propertyLines,
+
   -- * Rendering a type for the model
   description,
   annotateFieldTypes,
@@ -73,7 +78,6 @@ module Data.Shroom.Class (
 import Data.Int (Int64)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty)
-import Data.Maybe (mapMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Typeable (TypeRep, Typeable, typeRep)
 import Data.Void (Void, absurd)
@@ -108,6 +112,9 @@ import Data.Universe.Class (Universe, universe)
 
 -- generics-sop
 import Generics.SOP (All, All2, Code, ConstructorInfo (..), FieldInfo (..), Generic, HasDatatypeInfo (..), I (..), K (..), NP (..), NS (..), SList (..), constructorInfo, constructorName, from, hcollapse, hmap, lengthSList, sList, unSOP)
+
+-- shroom-class
+import Data.Shroom.Class.PropertyCheck (PropertyCheck (..), propertyLines)
 
 {- | A class for giving a type a one-sentence description, so that the model
 knows what the type means.
@@ -376,6 +383,13 @@ class (Describable a, Universe (Property a)) => Surveyable a where
   -}
   examples :: Proxy a -> Set a
   examples _ = S.empty
+
+{- | Every property of @a@ as a 'PropertyCheck': one entry per element of
+'universe' of 'Property', in its order, with the description
+'describeProperties' gives and the check 'propertyHolds' makes.
+-}
+typeProperties :: forall a. (Surveyable a) => [PropertyCheck a]
+typeProperties = [PropertyCheck (describeProperties (Proxy @a) p) (`propertyHolds` p) | p <- universe @(Property a)]
 
 -- Instances for common base types, so that a type with a field of one of them
 -- can derive its own instances. Each describes the type in a short plain
@@ -733,7 +747,7 @@ are two types), breadth first and in the order 'referencedTypes' lists them,
 and never the requested type itself, also when it is recursive. The section is
 absent when nothing is reachable.
 -}
-description :: (Surveyable a, ToSchema a) => Proxy a -> Text
+description :: forall a. (Surveyable a, ToSchema a) => Proxy a -> Text
 description p =
   T.unlines $
     [ ""
@@ -750,12 +764,10 @@ description p =
       | otherwise =
           "The types above refer to the following types:"
             : concatMap (\(Described q) -> ["", T.pack (show (typeRep q)) <> ":", describeType q]) reachable
-    propDescs = mapMaybe (describeProperties p) universe
+    propLines = propertyLines (typeProperties @a)
     propSection
-      | null propDescs = []
-      | otherwise =
-          "The following properties MUST hold in your response:"
-            : fmap ("- " <>) propDescs
+      | null propLines = []
+      | otherwise = "The following properties MUST hold in your response:" : propLines
     examplesSection
       | S.null (examples p) = []
       | otherwise =
