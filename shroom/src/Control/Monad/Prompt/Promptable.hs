@@ -133,7 +133,7 @@ never run it.
 inside one snapshot of the context:
 
 1. The model is told it is about to build a value of @a@, described by
-   'description'. A type with several constructors is then asked for a
+   'Data.Shroom.Class.Surveyable.description'. A type with several constructors is then asked for a
    t'ConstructorChoice', an enum of the constructor names. A type whose only
    constructor has no fields skips this step.
 2. For each field in order, a message names the field (a record's field name,
@@ -234,7 +234,7 @@ properties and examples that the prompt is built from. 'ToSchema' supplies the
 schema that the model's answer must follow, and 'FromJSON' parses the answer.
 
 Most types need nothing more, and an empty instance is enough. The request
-sends the type's 'description' to the 'Prompt' effect with
+sends the type's 'Data.Shroom.Class.Surveyable.description' to the 'Prompt' effect with
 'Control.Monad.Prompt.Effect.promptSingle', and checks the answer against the
 type's properties:
 

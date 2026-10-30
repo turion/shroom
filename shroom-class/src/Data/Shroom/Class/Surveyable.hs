@@ -1,0 +1,573 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE DefaultSignatures #-}
+{-# LANGUAGE UndecidableInstances #-}
+
+{- |
+Module      : Data.Shroom.Class.Surveyable
+Description : The class for a type's properties and examples, and the rendering of a type for the model.
+
+The class 'Surveyable', with which a type states the properties its values must
+satisfy and gives example values, and 'Data.Shroom.Class.Surveyable.description', which renders a type for
+the model from its 'Describable' and 'Surveyable' instances. The instances for
+the base types, the containers and t'Generically' live here with the class, so
+that none of them is an orphan.
+
+"Data.Shroom.Class" re-exports everything here.
+-}
+module Data.Shroom.Class.Surveyable (
+  Surveyable (..),
+  typeProperties,
+  Structural,
+  structuralHolds,
+  describeStructural,
+  PropertyDefault (..),
+  PropertyOf,
+  everyHolds,
+  describeEvery,
+  description,
+  annotateFieldTypes,
+  fieldNameAt,
+) where
+
+-- base
+import Data.Int (Int64)
+import Data.Kind (Type)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Proxy (Proxy (..))
+import Data.Typeable (typeRep)
+import Data.Void (Void, absurd)
+import GHC.Generics (Generically (..))
+import Numeric.Natural (Natural)
+
+-- containers
+import Data.Set (Set)
+import Data.Set qualified as S
+
+-- text
+import Data.Text (Text)
+import Data.Text qualified as T
+
+-- aeson
+import Data.Aeson (ToJSON, Value (..), encode, toJSON)
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KM
+
+-- text
+import Data.Text.Lazy (toStrict)
+import Data.Text.Lazy.Encoding (decodeUtf8)
+
+-- openapi3
+import Data.OpenApi (ToSchema, toSchema)
+
+-- time
+import Data.Time (Day, UTCTime)
+
+-- universe-base
+import Data.Universe.Class (Universe, universe)
+
+-- generics-sop
+import Generics.SOP (All, All2, Code, ConstructorInfo (..), FieldInfo (..), Generic, HasDatatypeInfo (..), I (..), K (..), NP (..), NS (..), SList (..), constructorInfo, constructorName, from, hcollapse, hmap, lengthSList, sList, unSOP)
+
+-- shroom-class
+import Data.Shroom.Class.Describable
+import Data.Shroom.Class.PropertyCheck (PropertyCheck (..), propertyLines)
+
+{- | A class for the properties that a value of your type must satisfy beyond
+its shape, together with example values.
+
+A property is a statement about a value that the model is told and that is
+checked on the parsed answer. This is the main user-filled class. If your type
+has no properties to satisfy beyond those of its fields, write a bare
+@instance Surveyable@ and fill in nothing. The sections below say what each
+other choice of 'Property' type means. They continue one type, a hotel booking
+with a guest:
+
+@
+-- | A guest staying a number of nights.
+data Booking = Booking { bookingGuest :: Guest, bookingNights :: Int }
+  deriving stock (Generic)
+  deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
+
+\$(deriveDescribable ''Booking)
+@
+
+== The default: the properties of the fields
+
+'Property' defaults to @t'Structural' Booking@, and 'propertyHolds' and
+'describeProperties' default to 'structuralHolds' and 'describeStructural'.
+These enforce the properties of the fields of the type. So with
+
+@
+instance Surveyable Booking
+@
+
+every property of @Guest@ is a property of @Booking@. The model is told about it, and
+it is checked on the parsed answer. The default needs the @generics-sop@
+classes t'Generics.SOP.Generic' and t'Generics.SOP.HasDatatypeInfo' for your type, both derivable
+(@deriving anyclass@) from t'GHC.Generics.Generic'. Each type of a field
+needs a 'Surveyable' instance of its own.
+
+== Opting out: @type Property Booking = Void@
+
+If you don't require the type to fulfil any properties, not even those of its
+fields, write
+
+@
+instance Surveyable Booking where
+  type Property Booking = Void
+@
+
+and nothing else: 'propertyHolds' and 'describeProperties' are then filled in
+(vacuously) as well. This needs neither the @generics-sop@ instances for your
+type nor 'Surveyable' instances for its fields.
+
+== A custom 'Property' replaces the default
+
+If you require a property of your own, name a 'Property' type for it. Say a
+booking is for at least one night:
+
+@
+data BookingProperty = AtLeastOneNight
+  deriving (Bounded, Enum, Universe)
+
+instance Surveyable Booking where
+  type Property Booking = BookingProperty
+  propertyHolds booking AtLeastOneNight = bookingNights booking >= 1
+  describeProperties _ AtLeastOneNight = Just \"A booking is for at least one night.\"
+@
+
+This replaces the default entirely: the properties of the fields are neither
+told to the model nor checked. (A @Booking@ with a property of its own loses the
+properties of its @Guest@ this way.) A custom 'Property' also needs __both__
+'propertyHolds' and 'describeProperties' written out. Leaving one out is a
+compile error naming 'PropertyDefault' (@No instance for ‘PropertyDefault
+BookingProperty Booking’@), not a silent default of 'True' or 'Nothing'.
+
+To keep the properties of the fields next to your own, combine the two with
+'Either' and hand the structural half to 'structuralHolds' and
+'describeStructural':
+
+@
+instance Surveyable Booking where
+  type Property Booking = Either BookingProperty (Structural Booking)
+  propertyHolds booking (Left AtLeastOneNight) = bookingNights booking >= 1
+  propertyHolds booking (Right p) = structuralHolds booking p
+  describeProperties _ (Left AtLeastOneNight) = Just \"A booking is for at least one night.\"
+  describeProperties proxy (Right p) = describeStructural proxy p
+@
+
+All four equations are needed, or the instance is an incomplete pattern match.
+
+== Container fields contribute no properties
+
+If a field of your type is a list, a 'NonEmpty', a 'Set' or a 'Maybe', then
+under a bare instance the properties of its elements are neither checked nor
+told to the model: a @[Speaker]@ or a @Maybe Name@ field contributes none,
+whatever properties @Speaker@ and @Name@ have. Lift them by hand with
+'everyHolds' and 'describeEvery' in a custom 'Property', as the @Speakers@
+example under 'everyHolds' does: it combines the type's own property with the
+element's property. Add a @t'Structural'@ half for the type, as above, only
+where the properties of the type's own fields are wanted too.
+
+== Recursive types
+
+A type that is directly or mutually recursive must not use the structural
+default. \"Directly recursive\" means a field of its own type that is not under a
+list, 'NonEmpty' or 'Maybe', like the @Neg Expr@ in @data Expr = Lit Int | Neg
+Expr@; \"mutually recursive\" means the same through another type's bare
+instance. With a bare @instance Surveyable Expr@, 'Data.Shroom.Class.Surveyable.description' and the
+@shroom@ package's check of a value's properties never finish, because the
+properties of @Expr@ contain the properties of @Expr@. Opt out on the recursive
+type with @type Property Expr = Void@, or give it a custom 'Property' that does
+not contain @t'Structural' Expr@.
+
+== A field of a type without shroom classes
+
+If a field of your type has a type without 'Describable' and 'Surveyable'
+instances, such as a type from a third-party package, a bare instance does not
+compile. For a record
+
+@
+data Hotel = Hotel { hotelName :: Text, hotelVersion :: Version }
+@
+
+with the field type @Version@ from "Data.Version", GHC reports at
+@instance Surveyable Hotel@
+
+@
+No instance for ‘Surveyable Version’
+  arising from the superclasses of an instance declaration
+In the instance declaration for ‘Surveyable Hotel’
+@
+
+and @\$(deriveDescribable ''Hotel)@ reports @No instance for ‘Describable
+Version’@ at its splice. Either give the field type its own instances, or a
+@newtype@ around it to avoid an orphan instance. Or opt out on the enclosing
+type with @type Property Hotel = Void@, as in the section \"Opting out\" above. That removes the 'Surveyable' error only, as
+'Data.Shroom.Class.TH.deriveDescribable' still needs a 'Describable' instance for the field type.
+-}
+class (Describable a, Universe (Property a)) => Surveyable a where
+  {- | The type of properties for @a@, which must have a 'Universe' instance.
+    Defaults to @t'Structural' a@, the properties of @a@'s fields; see the
+    class for the other choices.
+  -}
+  type Property a :: Type
+
+  type Property a = Structural a
+
+  {- | Whether the property holds for the value, used to validate a parsed
+    response. Written out unless 'Property' is its default or 'Void'.
+
+    Hint: If you have an "informal" property (like "is an english name")
+    that can't be easily checked with code,
+    you can still include it in 'describeProperties' and return 'True' here.
+  -}
+  propertyHolds :: a -> Property a -> Bool
+  default propertyHolds :: (PropertyDefault (Property a) a) => a -> Property a -> Bool
+  propertyHolds = defaultHolds
+
+  {- | Human-readable description of a property, used in the prompt, or
+    'Nothing' for none. Written out unless 'Property' is its default or 'Void'.
+  -}
+  describeProperties :: Proxy a -> Property a -> Maybe Text
+  default describeProperties :: (PropertyDefault (Property a) a) => Proxy a -> Property a -> Maybe Text
+  describeProperties = defaultDescribe
+
+  {- | Representative example values, included in the prompt when non-empty.
+    Defaults to the empty set.
+  -}
+  examples :: Proxy a -> Set a
+  examples _ = S.empty
+
+{- | Every property of @a@ as a t'PropertyCheck': one entry per element of
+'universe' of 'Property', in its order, with the description
+'describeProperties' gives and the check 'propertyHolds' makes.
+-}
+typeProperties :: forall a. (Surveyable a) => [PropertyCheck a]
+typeProperties = [PropertyCheck (describeProperties (Proxy @a) p) (`propertyHolds` p) | p <- universe @(Property a)]
+
+-- Instances for common base types, so that a type with a field of one of them
+-- can derive its own instances. They have no properties: 'Property' is 'Void',
+-- written out explicitly.
+
+instance Surveyable Text where
+  type Property Text = Void
+
+instance Surveyable Int where
+  type Property Int = Void
+
+instance Surveyable Integer where
+  type Property Integer = Void
+
+instance Surveyable Int64 where
+  type Property Int64 = Void
+
+instance Surveyable Word where
+  type Property Word = Void
+
+instance Surveyable Natural where
+  type Property Natural = Void
+
+instance Surveyable Double where
+  type Property Double = Void
+
+instance Surveyable Float where
+  type Property Float = Void
+
+instance Surveyable Bool where
+  type Property Bool = Void
+
+instance Surveyable Char where
+  type Property Char = Void
+
+instance Surveyable UTCTime where
+  type Property UTCTime = Void
+
+instance Surveyable Day where
+  type Property Day = Void
+
+-- | A list has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
+instance (Describable a) => Surveyable [a] where
+  type Property [a] = Void
+
+-- | A non-empty list has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
+instance (Describable a) => Surveyable (NonEmpty a) where
+  type Property (NonEmpty a) = Void
+
+-- | A set has no properties of its own. The properties of its elements are not lifted, see 'Surveyable'.
+instance (Describable a) => Surveyable (Set a) where
+  type Property (Set a) = Void
+
+-- | An optional value has no properties of its own. The properties of its element are not lifted, see 'Surveyable'.
+instance (Describable a) => Surveyable (Maybe a) where
+  type Property (Maybe a) = Void
+
+-- | Forwards to the wrapped type, see the 'Describable' instance.
+instance (Surveyable a, ToJSON (Generically a)) => Surveyable (Generically a) where
+  type Property (Generically a) = Property a
+  propertyHolds (Generically x) = propertyHolds x
+  describeProperties _ = describeProperties (Proxy @a)
+  examples _ = S.mapMonotonic Generically (examples (Proxy @a))
+
+{- | Check that one of an element type's properties holds for every element
+of a container. Use it to lift the element's properties into the container's
+own 'Property' type, as one side of an 'Either':
+
+@
+instance Surveyable Speakers where
+  type Property Speakers = Either SpeakersProperty SpeakerProperty
+  propertyHolds s (Left SpeakersBetween3And10) = ...
+  propertyHolds s (Right p) = everyHolds (speakers s) p
+  describeProperties _ (Left SpeakersBetween3And10) = ...
+  describeProperties _ (Right p) = describeEvery \"Every speaker\" (Proxy \@Speaker) p
+@
+
+In the @type Property@ instance, name the element's concrete property type (here
+@SpeakerProperty@) rather than writing @Property Speaker@: GHC rejects the
+latter without @UndecidableInstances@, as a type family application is no
+smaller than the instance's own left-hand side.
+
+The elements of a container are otherwise neither described nor checked, see
+'Surveyable'. Vacuously 'True' for an empty container.
+-}
+everyHolds :: (Foldable f, Surveyable a) => f a -> Property a -> Bool
+everyHolds xs p = all (`propertyHolds` p) xs
+
+{- | Describe an element's property as a property of every element of a
+container, to be used from 'describeProperties' alongside 'everyHolds'.
+Returns 'Nothing' when the element has no description for the property.
+See 'everyHolds' for the pattern.
+-}
+describeEvery ::
+  (Surveyable a) =>
+  {- | The label for the elements. It is joined to the element's own description with
+  a colon, so @\"Every speaker\"@ turns \"The speaker's last name must not be
+  empty.\" into \"Every speaker: The speaker's last name must not be empty.\".
+  -}
+  Text ->
+  Proxy a ->
+  Property a ->
+  Maybe Text
+describeEvery label p prop = (\d -> label <> ": " <> d) <$> describeProperties p prop
+
+{- | The properties of one field type @x@, wrapped in a newtype so that a
+sum over fields ('NS') can carry them. A data type rather than a type family
+application, which a partially applied 'Property' could not be.
+-}
+newtype PropertyOf x = PropertyOf (Property x)
+
+deriving instance (Eq (Property x)) => Eq (PropertyOf x)
+
+deriving instance (Show (Property x)) => Show (PropertyOf x)
+
+{- | The properties of a type that follow from its structure: the properties of
+every field of every constructor, each a property of the field's own type.
+
+A t'Structural' value picks a constructor of @a@, then one of that
+constructor's fields, then one of the properties of the field's type. It is the
+default 'Property' of 'Surveyable', where its use and requirements are
+explained. It is a newtype, not a type family, so that naming it as a
+'Property' needs no @UndecidableInstances@ in the user's module.
+
+Its 'Universe' lists every field property of every constructor, in
+constructor and then field order. A constructor without fields, and a field
+whose own 'Property' is empty, contribute nothing.
+-}
+newtype Structural a = Structural (NS (NS PropertyOf) (Code a))
+
+deriving instance (Eq (NS (NS PropertyOf) (Code a))) => Eq (Structural a)
+
+deriving instance (Show (NS (NS PropertyOf) (Code a))) => Show (Structural a)
+
+instance (All2 Surveyable (Code a)) => Universe (Structural a) where
+  universe = Structural <$> universeConstructors
+
+universeConstructors :: forall xss. (All2 Surveyable xss) => [NS (NS PropertyOf) xss]
+universeConstructors = case sList :: SList xss of
+  SNil -> []
+  SCons -> (Z <$> universeFields) ++ (S <$> universeConstructors)
+
+universeFields :: forall xs. (All Surveyable xs) => [NS PropertyOf xs]
+universeFields = case sList :: SList xs of
+  SNil -> []
+  SCons -> (Z . PropertyOf <$> universe) ++ (S <$> universeFields)
+
+{- | Check a structural property of a value.
+
+A property of constructor @c@, field @f@ holds vacuously (as in 'everyHolds')
+for a value built with a different constructor than @c@. For a value built
+with @c@, it holds exactly when the field's own 'propertyHolds' does.
+-}
+structuralHolds :: (Generic a, All2 Surveyable (Code a)) => a -> Structural a -> Bool
+structuralHolds x (Structural p) = holdsConstructor (unSOP (from x)) p
+
+holdsConstructor :: (All2 Surveyable xss) => NS (NP I) xss -> NS (NS PropertyOf) xss -> Bool
+holdsConstructor (Z vs) (Z ps) = holdsField vs ps
+holdsConstructor (S vs) (S ps) = holdsConstructor vs ps
+holdsConstructor _ _ = True
+
+holdsField :: (All Surveyable xs) => NP I xs -> NS PropertyOf xs -> Bool
+holdsField (I v :* _) (Z (PropertyOf p)) = propertyHolds v p
+holdsField (_ :* vs) (S ps) = holdsField vs ps
+holdsField Nil p = case p of {}
+
+{- | Describe a structural property: the field's own 'describeProperties',
+prefixed with where it lives.
+
+* A record field is named @Field lastName: …@, a positional one by its
+  position and constructor, @Field 2 of Pair: …@.
+* For a type with several constructors, the constructor is named as well:
+  @Constructor FruitApple, field kernels: …@ or
+  @Constructor FruitBanana, field 1: …@.
+
+'Nothing' exactly when the field's own description of the property is.
+-}
+describeStructural :: forall a. (HasDatatypeInfo a, All2 Surveyable (Code a)) => Proxy a -> Structural a -> Maybe Text
+describeStructural _ (Structural p) = describeConstructor multi (constructorInfo (datatypeInfo (Proxy @a))) p
+  where
+    multi = lengthSList (Proxy @(Code a)) > 1
+
+describeConstructor :: (All2 Surveyable xss) => Bool -> NP ConstructorInfo xss -> NS (NS PropertyOf) xss -> Maybe Text
+describeConstructor multi (c :* _) (Z ps) = describeField prefix 0 ps
+  where
+    conName = T.pack (constructorName c)
+    prefix i = case fieldNameAt i c of
+      Just name
+        | multi -> "Constructor " <> conName <> ", field " <> name
+        | otherwise -> "Field " <> name
+      Nothing
+        | multi -> "Constructor " <> conName <> ", field " <> T.pack (show (i + 1))
+        | otherwise -> "Field " <> T.pack (show (i + 1)) <> " of " <> conName
+describeConstructor multi (_ :* cs) (S ps) = describeConstructor multi cs ps
+describeConstructor _ Nil p = case p of {}
+
+describeField :: (All Surveyable xs) => (Int -> Text) -> Int -> NS PropertyOf xs -> Maybe Text
+describeField prefix i (Z p) = (\d -> prefix i <> ": " <> d) <$> describeOne p
+describeField prefix i (S ps) = describeField prefix (i + 1) ps
+
+describeOne :: forall x. (Surveyable x) => PropertyOf x -> Maybe Text
+describeOne (PropertyOf p) = describeProperties (Proxy @x) p
+
+-- | The name of the record field at a position, 'Nothing' for a positional constructor.
+fieldNameAt ::
+  -- | The position of the field, counting from 0.
+  Int ->
+  ConstructorInfo xs ->
+  Maybe Text
+fieldNameAt i (Record _ fields) = case drop i (hcollapse (hmap (\(FieldInfo name) -> K (T.pack name)) fields)) of
+  name : _ -> Just name
+  [] -> Nothing
+fieldNameAt _ _ = Nothing
+
+{- | A class for those property types that have default 'propertyHolds' and
+'describeProperties' implementations.
+
+Exported only because GHC names it in the error for a custom 'Property' whose
+instance leaves 'propertyHolds' or 'describeProperties' out, see 'Surveyable'.
+Do not write instances of this class.
+-}
+class PropertyDefault p a where
+  -- | The default 'propertyHolds'.
+  defaultHolds :: a -> p -> Bool
+
+  -- | The default 'describeProperties'.
+  defaultDescribe :: Proxy a -> p -> Maybe Text
+
+-- | No properties: nothing to check, nothing to describe.
+instance PropertyDefault Void a where
+  defaultHolds _ = absurd
+  defaultDescribe _ = absurd
+
+-- | The properties of the fields, see t'Structural'.
+instance (Generic a, HasDatatypeInfo a, All2 Surveyable (Code a)) => PropertyDefault (Structural a) a where
+  defaultHolds = structuralHolds
+  defaultDescribe = describeStructural
+
+{- | Render a type for the model: its description, its properties and its
+example values, if any.
+
+The text goes to the model next to the JSON schema;
+<https://hackage.haskell.org/package/shroom/docs/Control-Monad-Prompt-Effect.html#v:runPrompt runPrompt>
+(from the @shroom@ package) sends it as the prompt text. Field descriptions are annotated
+with their JSON types, see 'annotateFieldTypes'.
+
+After the examples comes a section with the 'describeType' of every type the
+requested type reaches through 'referencedTypes', see 'Describable'. Each type
+is listed once, told apart by its t'Data.Typeable.TypeRep' (so @Choice Fuel@ and @Choice Phase@
+are two types), breadth first and in the order 'referencedTypes' lists them,
+and never the requested type itself, also when it is recursive. The section is
+absent when nothing is reachable.
+-}
+description :: forall a. (Surveyable a, ToSchema a) => Proxy a -> Text
+description p =
+  T.unlines $
+    [ ""
+    , "Produce a value of the following type:"
+    , annotateFieldTypes (toJSON (toSchema p)) (describeType p)
+    ]
+      <> propSection
+      <> examplesSection
+      <> reachableSection
+  where
+    reachable = reachableTypes p
+    reachableSection
+      | null reachable = []
+      | otherwise =
+          "The types above refer to the following types:"
+            : concatMap (\(Described q) -> ["", T.pack (show (typeRep q)) <> ":", describeType q]) reachable
+    propLines = propertyLines (typeProperties @a)
+    propSection
+      | null propLines = []
+      | otherwise = "The following properties MUST hold in your response:" : propLines
+    examplesSection
+      | S.null (examples p) = []
+      | otherwise =
+          "Example valid JSON responses:"
+            : (toStrict . decodeUtf8 . encode <$> S.toList (examples p))
+
+{- | Annotate each field line of a type description with its JSON type.
+
+For each line @- fieldName: doc@ in the description, look up @fieldName@ in the
+@properties@ map of the schema and insert the JSON type in parentheses:
+@- fieldName (string): doc@. Lines that do not match the pattern or lack a
+known type are left unchanged.
+-}
+annotateFieldTypes ::
+  -- | The OpenAPI schema of the type.
+  Value ->
+  -- | The description of the type, as 'describeType' gives it.
+  Text ->
+  Text
+annotateFieldTypes schema = T.unlines . fmap annotateLine . T.lines
+  where
+    -- Extract {"fieldName": {"type": "..."}} from the schema
+    schemaProps :: KM.KeyMap Value
+    schemaProps = case schema of
+      Object km -> case KM.lookup "properties" km of
+        Just (Object props) -> props
+        _ -> KM.empty
+      _ -> KM.empty
+
+    fieldType :: Text -> Text
+    fieldType fieldName = case KM.lookup (Key.fromText fieldName) schemaProps of
+      Just (Object fp) -> case KM.lookup "type" fp of
+        Just (String t) -> t
+        _ -> typeFromRef fp
+      _ -> ""
+
+    -- For $ref fields (nested objects), there's no "type" key but we can say "object"
+    typeFromRef :: KM.KeyMap Value -> Text
+    typeFromRef fp
+      | KM.member "$ref" fp = "object"
+      | otherwise = ""
+
+    annotateLine :: Text -> Text
+    annotateLine line = case T.stripPrefix "- " line of
+      Nothing -> line
+      Just rest ->
+        let (fieldName, afterColon) = T.breakOn ":" rest
+            trimmed = T.strip fieldName
+            t = fieldType trimmed
+         in if T.null t || T.null afterColon
+              then line
+              else "- " <> trimmed <> " (" <> t <> ")" <> afterColon

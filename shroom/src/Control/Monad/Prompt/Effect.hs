@@ -116,7 +116,7 @@ data Prompt (m :: Type -> Type) (result :: Type) where
 type instance DispatchOf Prompt = Dynamic
 
 {- | Request a value of type @a@ in a single request, one call to the backend for
-the whole value: the prompt text is the type's 'description' and the schema its
+the whole value: the prompt text is the type's 'Data.Shroom.Class.Surveyable.description' and the schema its
 'ToSchema'. The reply joins the context as an 'AssistantMessage'.
 
 Note that this skips the type's t'Control.Monad.Prompt.Promptable.Promptable'

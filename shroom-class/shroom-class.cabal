@@ -58,7 +58,9 @@ library
   import: opts
   exposed-modules:
     Data.Shroom.Class
+    Data.Shroom.Class.Describable
     Data.Shroom.Class.PropertyCheck
+    Data.Shroom.Class.Surveyable
     Data.Shroom.Class.TH
 
   hs-source-dirs: src
