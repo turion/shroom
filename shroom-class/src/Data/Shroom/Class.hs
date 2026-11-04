@@ -57,6 +57,7 @@ module Data.Shroom.Class (
   describeStructural,
   PropertyDefault (..),
   PropertyOf,
+  NoStructuralLoop,
 
   -- ** Properties as values
   PropertyCheck (..),

@@ -2,6 +2,12 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: a directly or mutually recursive type with a bare `instance Surveyable X` is rejected
+  at compile time, with a message naming the opt-out.** In 0.1.0.0 it hung, before any request was
+  sent and on every backend, because the structural default enumerates its properties forever.
+  Opt out with `type Property X = Void` or a custom `Property`; `shroom-class`'s changelog has the
+  details. Code that is generic over `Structural a` and enumerates it now asks for
+  `Finite (Structural a)` in its context. (A recursive schema is in any case rejected by Claude.)
 * **Breaking: container fields have their elements' properties, and `Promptable` of `[a]`,
   `NonEmpty a`, `Set a` and `Maybe a` now needs `Surveyable a`** (it was `Describable a`; the
   `Surveyable` instances of the four need it too). A bare prompt of such a container, and a container
