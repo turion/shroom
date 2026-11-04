@@ -270,7 +270,10 @@ class (Describable a, Finite (Property a)) => Surveyable a where
 
   {- | Human-readable description of a property, used in the prompt, or
     'Nothing' for none. A property without a description is still checked
-    by 'propertyHolds'. Written out unless 'Property' is its default or 'Void'.
+    by 'propertyHolds', but the model is not told what to aim at, so it meets
+    the property only by chance, and the repair turn cannot say which property
+    broke. Describe every property you check, unless the model meets it anyway.
+    Written out unless 'Property' is its default or 'Void'.
   -}
   describeProperties :: Proxy a -> Property a -> Maybe Text
   default describeProperties :: (PropertyDefault (Property a) a) => Proxy a -> Property a -> Maybe Text

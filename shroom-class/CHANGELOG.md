@@ -58,7 +58,7 @@
   application). Nothing needs lifting by
   hand any more: a hand-written lift of such a field combined with `Structural X` would tell and
   check each element property twice. **A type recursive through a container** (`data Tree = Node
-  [Tree]`) now hangs with a bare instance, like a directly recursive one, and needs the same opt-out
+  [Tree]`) is rejected with a bare instance, like a directly recursive one, and needs the same opt-out
   (`type Property X = Void` or a custom `Property`). To keep the type's other properties, name the
   properties of its non-recursive fields and check the recursive field with `everyHolds`; the
   `Surveyable` Haddock shows it for `data Section = Section {heading :: Title, subsections ::

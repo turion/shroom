@@ -15,8 +15,8 @@
   label ("Every element: …", "If present: …") and checks them on every element, so a reply that was
   accepted before can get a repair turn. An element type that has only a `Describable` instance
   needs a `Surveyable` one (`type Property X = Void` is enough). A type recursive through a
-  container (`data Tree = Node [Tree]`) now hangs before any request is sent, like a directly
-  recursive one, and needs the same opt-out. `shroom-class`'s changelog has the details.
+  container (`data Tree = Node [Tree]`) is now rejected at compile time, like a directly recursive
+  one, and needs the same opt-out. `shroom-class`'s changelog has the details.
 * **Behaviour change: a property whose `describeProperties` is `Nothing` is now enforced.** Until
   now the retry loop and `improve` checked a reply against the described properties only, so a
   property without a description was never enforced, whatever its `propertyHolds` said. Every
