@@ -76,7 +76,7 @@ import Data.OpenApi (ToSchema, toSchema)
 import Data.Time (Day, UTCTime)
 
 -- universe-base
-import Data.Universe.Class (Universe, universe)
+import Data.Universe.Class (Finite (..), Universe (..))
 
 -- generics-sop
 import Generics.SOP (All, All2, Code, ConstructorInfo (..), FieldInfo (..), Generic, HasDatatypeInfo (..), I (..), K (..), NP (..), NS (..), SList (..), constructorInfo, constructorName, from, hcollapse, hmap, lengthSList, sList, unSOP)
@@ -141,7 +141,7 @@ booking is for at least one night:
 
 @
 data BookingProperty = AtLeastOneNight
-  deriving (Bounded, Enum, Universe)
+  deriving (Bounded, Enum, Universe, Finite)
 
 instance Surveyable Booking where
   type Property Booking = BookingProperty
@@ -170,6 +170,8 @@ instance Surveyable Booking where
 @
 
 All four equations are needed, or the instance is an incomplete pattern match.
+'Either' lists the type's own properties (@Left@) before those of the fields
+(@Right@), in the prompt and in the order of repair.
 
 == Container fields have their elements' properties
 
@@ -238,8 +240,8 @@ Version’@ at its splice. Either give the field type its own instances, or a
 type with @type Property Hotel = Void@, as in the section \"Opting out\" above. That removes the 'Surveyable' error only, as
 'Data.Shroom.Class.TH.deriveDescribable' still needs a 'Describable' instance for the field type.
 -}
-class (Describable a, Universe (Property a)) => Surveyable a where
-  {- | The type of properties for @a@, which must have a 'Universe' instance.
+class (Describable a, Finite (Property a)) => Surveyable a where
+  {- | The type of properties for @a@, which must have a 'Finite' instance.
     Defaults to @t'Structural' a@, the properties of @a@'s fields; see the
     class for the other choices.
   -}
@@ -274,11 +276,11 @@ class (Describable a, Universe (Property a)) => Surveyable a where
   examples _ = []
 
 {- | Every property of @a@ as a t'PropertyCheck': one entry per element of
-'universe' of 'Property', in its order, with the description
+'universeF' of 'Property', in its order, with the description
 'describeProperties' gives and the check 'propertyHolds' makes.
 -}
 typeProperties :: forall a. (Surveyable a) => [PropertyCheck a]
-typeProperties = [PropertyCheck (describeProperties (Proxy @a) p) (`propertyHolds` p) | p <- universe @(Property a)]
+typeProperties = [PropertyCheck (describeProperties (Proxy @a) p) (`propertyHolds` p) | p <- universeF @(Property a)]
 
 -- Instances for common base types, so that a type with a field of one of them
 -- can derive its own instances. They have no properties: 'Property' is 'Void',
@@ -458,6 +460,9 @@ deriving instance (Show (NS (NS PropertyOf) (Code a))) => Show (Structural a)
 instance (All2 Surveyable (Code a)) => Universe (Structural a) where
   universe = Structural <$> universeConstructors
 
+-- | The structural properties are finitely many, as the 'Property' of each field is 'Finite'.
+instance (All2 Surveyable (Code a)) => Finite (Structural a)
+
 universeConstructors :: forall xss. (All2 Surveyable xss) => [NS (NS PropertyOf) xss]
 universeConstructors = case sList :: SList xss of
   SNil -> []
@@ -466,7 +471,7 @@ universeConstructors = case sList :: SList xss of
 universeFields :: forall xs. (All Surveyable xs) => [NS PropertyOf xs]
 universeFields = case sList :: SList xs of
   SNil -> []
-  SCons -> (Z . PropertyOf <$> universe) ++ (S <$> universeFields)
+  SCons -> (Z . PropertyOf <$> universeF) ++ (S <$> universeFields)
 
 {- | Check a structural property of a value.
 
