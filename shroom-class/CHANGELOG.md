@@ -2,6 +2,12 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: `examples` returns a list, `examples :: Proxy a -> [a]` (it was `Set a`).** Migrate
+  each definition by dropping the `Set`: `S.fromList xs` becomes `xs` and `S.singleton x` becomes
+  `[x]`. The examples are now shown in the order given, neither sorted nor deduplicated (a `Set`
+  sorted them by `Ord`; keep that order to leave the rendered prompt as it was), and they need no
+  `Ord`. Why: a `Set` is nominal in its element and cannot be coerced, so a newtype's `Surveyable`
+  instance could not be derived by `deriving via`; a list can.
 * **Breaking: container fields have their elements' properties, and the container instances need
   `Surveyable a`.** The `Surveyable` instances of `[a]`, `NonEmpty a`, `Set a` and `Maybe a` now have
   `Property (f a) = Property a`: each property of the element is told to the model under a label
