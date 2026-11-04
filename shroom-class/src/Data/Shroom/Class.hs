@@ -64,6 +64,7 @@ module Data.Shroom.Class (
   propertyLines,
 
   -- * Helpers for hand-written instances
+  Every (..),
   Described (..),
   reach,
   reachableTypes,

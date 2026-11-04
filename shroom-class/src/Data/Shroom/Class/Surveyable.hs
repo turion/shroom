@@ -1,5 +1,6 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE DefaultSignatures #-}
+{-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE UndecidableInstances #-}
 
 {- |
@@ -22,6 +23,7 @@ module Data.Shroom.Class.Surveyable (
   -- * Property machinery
 
   -- ** Lifting element properties into containers
+  Every (..),
   everyHolds,
   describeEvery,
 
@@ -45,9 +47,10 @@ import Data.Int (Int64)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Proxy (Proxy (..))
-import Data.Typeable (typeRep)
+import Data.Typeable (Typeable, typeRep)
 import Data.Void (Void, absurd)
 import GHC.Generics (Generically (..))
+import GHC.TypeLits (KnownSymbol, Symbol, symbolVal)
 import Numeric.Natural (Natural)
 
 -- containers
@@ -177,7 +180,7 @@ model is told it under a label, \"Every element\", and every element is
 checked. A @Maybe Name@ field does the same under the label \"If present\", and
 holds vacuously for 'Nothing'. The element type needs a 'Surveyable' instance,
 not only a 'Describable' one. A container of your own can have the same
-behaviour, see 'everyHolds'.
+behaviour with one @deriving via@ line, see t'Every'.
 
 == Recursive types
 
@@ -318,28 +321,16 @@ instance Surveyable Day where
   type Property Day = Void
 
 -- | A list has the properties of its elements, checked on every element.
-instance (Surveyable a) => Surveyable [a] where
-  type Property [a] = Property a
-  propertyHolds = everyHolds
-  describeProperties _ = describeEvery "Every element" (Proxy @a)
+deriving via (Every "Every element" [] a) instance (Surveyable a) => Surveyable [a]
 
 -- | A non-empty list has the properties of its elements, checked on every element.
-instance (Surveyable a) => Surveyable (NonEmpty a) where
-  type Property (NonEmpty a) = Property a
-  propertyHolds = everyHolds
-  describeProperties _ = describeEvery "Every element" (Proxy @a)
+deriving via (Every "Every element" NonEmpty a) instance (Surveyable a) => Surveyable (NonEmpty a)
 
 -- | A set has the properties of its elements, checked on every element.
-instance (Surveyable a) => Surveyable (Set a) where
-  type Property (Set a) = Property a
-  propertyHolds = everyHolds
-  describeProperties _ = describeEvery "Every element" (Proxy @a)
+deriving via (Every "Every element" Set a) instance (Surveyable a) => Surveyable (Set a)
 
 -- | An optional value has the properties of its element, checked if it is present.
-instance (Surveyable a) => Surveyable (Maybe a) where
-  type Property (Maybe a) = Property a
-  propertyHolds = everyHolds
-  describeProperties _ = describeEvery "If present" (Proxy @a)
+deriving via (Every "If present" Maybe a) instance (Surveyable a) => Surveyable (Maybe a)
 
 -- | Forwards to the wrapped type, see the 'Describable' instance.
 instance (Surveyable a, ToJSON (Generically a)) => Surveyable (Generically a) where
@@ -348,29 +339,28 @@ instance (Surveyable a, ToJSON (Generically a)) => Surveyable (Generically a) wh
   describeProperties _ = describeProperties (Proxy @a)
   examples _ = Generically <$> examples (Proxy @a)
 
-{- | Check that one of an element type's properties holds for every element
-of a container, vacuously for an empty one and for 'Nothing'. Together with
-'describeEvery' it gives a container the properties of its elements, as the
-instances for lists, 'NonEmpty', 'Set' and 'Maybe' do.
+{- | A container @f a@ with the properties of its element @a@, for a container
+of your own. The model is told each property under the label @label@, and it
+is checked on every element, vacuously for an empty container and for
+'Nothing'. The instances for lists, 'NonEmpty', 'Set' and 'Maybe' are derived
+through it.
 
-A 'Foldable' container of your own gets the same from three lines of its
-instance. A roster of entries:
+A 'Foldable' container of your own gets the same with one line. A roster of
+entries, with a 'Describable' instance of its own:
 
 @
-instance (Surveyable a) => Surveyable (Roster a) where
-  type Property (Roster a) = Property a
-  propertyHolds = everyHolds
-  describeProperties _ = describeEvery \"Every entry\" $ Proxy \@a
+deriving via (Every \"Every entry\" Roster a) instance (Surveyable a) => Surveyable (Roster a)
 @
 
-A field of type @Roster Speaker@ then contributes the properties of @Speaker@
-to the structural default of the type that holds it. A type recursive through
-such a container needs the opt-out that 'Surveyable' describes for recursive
-types.
+This needs @DerivingVia@, and @UndecidableInstances@ since the derived
+'Property' is a type family application. A field of type @Roster Speaker@ then
+contributes the properties of @Speaker@ to the structural default of the type
+that holds it. A type recursive through such a container needs the opt-out that
+'Surveyable' describes for recursive types.
 
-The same pair lifts the element's properties into a custom 'Property', as one
-side of an 'Either', when a container has properties of its own besides those
-of its elements:
+'everyHolds' and 'describeEvery' are the pair behind it. They also lift the
+element's properties into a custom 'Property', as one side of an 'Either', when
+a container has properties of its own besides those of its elements:
 
 @
 instance Surveyable Speakers where
@@ -389,13 +379,40 @@ smaller than the instance's own left-hand side. Do not combine such a lift with
 lifts. The structural default already tells and checks them, so they would be
 told and checked twice.
 -}
+newtype Every (label :: Symbol) (f :: Type -> Type) (a :: Type)
+  = -- | Wraps the container.
+    Every (f a)
+
+-- A transparent wrapper: it describes the container @f a@ and is never shown to
+-- the model, since only the type that 'description' is asked for is described,
+-- here the derived instance's own type. It exists as the superclass of the
+-- 'Surveyable' instance.
+instance (Describable (f a), Typeable label, Typeable f, Typeable a) => Describable (Every label f a) where
+  describeType _ = describeType (Proxy @(f a))
+  referencedTypes _ = referencedTypes (Proxy @(f a))
+  hasOwnSection _ = False
+  describedIdentity _ = describedIdentity (Proxy @(f a))
+
+deriving newtype instance (ToJSON (f a)) => ToJSON (Every label f a)
+
+-- | The properties of @a@, checked on every element.
+instance (KnownSymbol label, Foldable f, Surveyable a, Describable (Every label f a)) => Surveyable (Every label f a) where
+  type Property (Every label f a) = Property a
+  propertyHolds (Every xs) = everyHolds xs
+  describeProperties _ = describeEvery (T.pack (symbolVal (Proxy @label))) (Proxy @a)
+
+{- | Check that one of an element type's properties holds for every element
+of a container, vacuously for an empty one and for 'Nothing'. The partner of
+'describeEvery', and what t'Every' uses.
+-}
 everyHolds :: (Foldable f, Surveyable a) => f a -> Property a -> Bool
 everyHolds xs p = all (`propertyHolds` p) xs
 
 {- | Describe an element's property as a property of every element of a
 container, the partner of 'everyHolds'. Returns 'Nothing' when the element has no
 description for the property, so a container tells nothing where its element
-tells nothing.
+tells nothing. The instances of the containers use the label \"Every element\"
+and, for 'Maybe', \"If present\", through t'Every'.
 -}
 describeEvery ::
   (Surveyable a) =>
