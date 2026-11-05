@@ -33,7 +33,8 @@ data User = User { userName :: Text, userEmail :: Text }
 
 \$(deriveDescribable ''User)
 
-instance Surveyable User
+instance Surveyable User where
+  type Property User = Structural User
 @
 
 Here @SOP@ is "Generics.SOP". A type with properties of its own, or none at

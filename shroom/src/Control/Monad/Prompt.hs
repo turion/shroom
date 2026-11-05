@@ -26,7 +26,8 @@ data User = User
 
 \$(deriveDescribable ''User)
 
-instance Surveyable User
+instance Surveyable User where
+  type Property User = Structural User
 
 instance Promptable User
 
@@ -55,8 +56,8 @@ these modules:
 * <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:Generic SOP.Generic> and
   <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:HasDatatypeInfo SOP.HasDatatypeInfo>
   from "Generics.SOP", which the example imports qualified as @SOP@.
-* 'Data.Shroom.Class.TH.deriveDescribable' from "Data.Shroom.Class.TH" and
-  t'Data.Shroom.Class.Surveyable' from "Data.Shroom.Class".
+* 'Data.Shroom.Class.TH.deriveDescribable' from "Data.Shroom.Class.TH", and
+  t'Data.Shroom.Class.Surveyable' and t'Data.Shroom.Class.Structural' from "Data.Shroom.Class".
 * t'Promptable' and 'prompt' from this module.
 * t'Control.Monad.Prompt.Effect.Prompt' and 'Control.Monad.Prompt.Effect.context' from
   "Control.Monad.Prompt.Effect", and t'Control.Monad.Prompt.Backend.ContextItem' from

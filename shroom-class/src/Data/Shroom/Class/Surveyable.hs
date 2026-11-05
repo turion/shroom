@@ -111,7 +111,8 @@ data Booking = Booking { bookingGuest :: Guest, bookingNights :: Int }
 These enforce the properties of the fields of the type. So with
 
 @
-instance Surveyable Booking
+instance Surveyable Booking where
+  type Property Booking = Structural Booking
 @
 
 every property of @Guest@ is a property of @Booking@. The model is told about it, and

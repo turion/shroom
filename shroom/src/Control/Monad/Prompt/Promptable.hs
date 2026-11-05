@@ -27,7 +27,8 @@ data Recipe = Recipe
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''Recipe)
 
-instance 'Surveyable' Recipe
+instance 'Surveyable' Recipe where
+  type 'Property' Recipe = 'Structural' Recipe
 
 instance 'Promptable' Recipe
 @
@@ -73,7 +74,8 @@ newtype City = City 'Text'
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''City)
 
-instance 'Surveyable' City
+instance 'Surveyable' City where
+  type 'Property' City = 'Structural' City
 
 -- A leaf takes a single request.
 instance 'Promptable' City
@@ -90,7 +92,8 @@ data Musician = Musician
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''Musician)
 
-instance 'Surveyable' Musician
+instance 'Surveyable' Musician where
+  type 'Property' Musician = 'Structural' Musician
 
 deriving via t'Generically' Musician instance 'Promptable' Musician
 @
