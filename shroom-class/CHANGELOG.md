@@ -2,6 +2,26 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: `Surveyable`'s `Property` has no default; state it.** It defaulted to
+  `Structural a`, so a bare `instance Surveyable X` had the properties of `X`'s fields. Now an
+  instance that leaves out `type Property` does not compile, with these errors (the second one for
+  each of `propertyHolds` and `describeProperties`):
+
+  ```
+  No instance for ‘Finite (Property X)’
+    arising from the superclasses of an instance declaration
+  No instance for ‘StandardProperties (Property X) X’
+    arising from a use of ‘Data.Shroom.Class.Surveyable.$dmpropertyHolds’
+  ```
+
+  `Property X` stays unreduced in both. Migrate each such instance by writing its `Property`.
+  `type Property X = Structural X` keeps its behaviour, with no methods to write. `type Property X =
+  Void` drops the fields' properties and needs no `generics-sop` classes. The `Surveyable` Haddock
+  lists the choices.
+* **Breaking: `PropertyDefault` is renamed `StandardProperties`.** It is the class behind the
+  defaults of `propertyHolds` and `describeProperties` for `Void` and `Structural`. Its name shows up
+  in the compile errors above and in the one for a custom `Property` that leaves out a method, now
+  `No instance for ‘StandardProperties XProperty X’`.
 * **A directly or mutually recursive type must not have `Structural X` as its `Property`: its
   `universe` never ends,** although the `Finite (Structural X)` instance claims it is finite. This
   holds for a field of its own type, also under a container (`data Expr = Lit Int | Neg Expr`,
@@ -36,12 +56,12 @@
   `Surveyable a`.** The `Surveyable` instances of `[a]`, `NonEmpty a`, `Set a` and `Maybe a` now have
   `Property (f a) = Property a`: each property of the element is told to the model under a label
   ("Every element: …", for `Maybe` "If present: …") and checked on every element, vacuously for
-  `Nothing` and an empty container. So under a bare instance (the structural default), a
+  `Nothing` and an empty container. So under `Structural X`, a
   `[Speaker]` or `Maybe Name` field now contributes its element's properties to the type's
   `description` and checks, as `Field speakers: Every element: …`. **A reply that was accepted
   before can now fail a property of an element and get a repair turn.** The instances' context is
   now `Surveyable a` instead of `Describable a`, so an element type that has only a `Describable`
-  instance (the field of a type with a bare `Surveyable` instance, or a bare `[Foo]`) needs a
+  instance (the field type of a `Structural` type, or the element of a `[Foo]` field) needs a
   `Surveyable` instance as well (`type Property Foo = Void` is enough). One definition, the newtype
   `Every label f a` over any `Foldable` `f` (with `everyHolds` and `describeEvery`), backs the four
   by `deriving via`, and a container of your own gets its element's properties with one line,
@@ -59,7 +79,7 @@
   `Data.Shroom.Class.Describable` holds the class `Describable`, its helpers (`Described`, `reach`,
   `reachableTypes`) and every `Describable` instance; `Data.Shroom.Class.Surveyable` holds the class
   `Surveyable`, `typeProperties`, every `Surveyable` instance, `everyHolds` and `describeEvery`,
-  `Structural` and its machinery, `PropertyDefault`, and `description`. `Data.Shroom.Class`
+  `Structural` and its machinery, `StandardProperties`, and `description`. `Data.Shroom.Class`
   defines nothing and re-exports these two modules and `Data.Shroom.Class.PropertyCheck`, so
   every name it exported before is still exported from it and no import has to change. Nothing
   behaves differently. One visible difference: the name in the compile error for a custom

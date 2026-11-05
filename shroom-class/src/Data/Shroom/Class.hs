@@ -20,10 +20,12 @@ To turn a 'Surveyable' type into a prompt, give it an instance of
 from
 <https://hackage.haskell.org/package/shroom/docs/Control-Monad-Prompt-Promptable.html Control.Monad.Prompt.Promptable>.
 
-A bare 'Surveyable' instance surveys the type's fields: the properties of every
-field's own type become properties of the whole value. For a user type this
-takes a description derived from the Haddock comments (see
-"Data.Shroom.Class.TH"), the @generics-sop@ classes, and an empty instance:
+Every 'Surveyable' instance states its 'Property' type, as there is no default.
+The common choice is t'Structural', the properties of the fields: the properties
+of every field's own type become properties of the whole value. For a user type
+this takes a description derived from the Haddock comments (see
+"Data.Shroom.Class.TH"), the @generics-sop@ classes, and one line in the
+instance:
 
 @
 -- | A user with a name and an email address.
@@ -52,11 +54,11 @@ module Data.Shroom.Class (
 
   -- * Properties
 
-  -- ** Structural properties: the default
+  -- ** Structural properties
   Structural,
   structuralHolds,
   describeStructural,
-  PropertyDefault (..),
+  StandardProperties (..),
   PropertyOf,
 
   -- ** Properties as values

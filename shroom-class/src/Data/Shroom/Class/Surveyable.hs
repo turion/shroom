@@ -35,7 +35,7 @@ module Data.Shroom.Class.Surveyable (
   fieldNameAt,
 
   -- ** Defaults of the methods of Surveyable
-  PropertyDefault (..),
+  StandardProperties (..),
 
   -- * Rendering a type for the model
   description,
@@ -89,10 +89,9 @@ import Data.Shroom.Class.PropertyCheck (PropertyCheck (..), propertyLines)
 its shape, together with example values.
 
 A property is a statement about a value that the model is told and that is
-checked on the parsed answer. This is the main user-filled class. If your type
-has no properties to satisfy beyond those of its fields, write a bare
-@instance Surveyable@ and fill in nothing. The sections below say what each
-other choice of 'Property' type means. They continue one type, a hotel booking
+checked on the parsed answer. This is the main user-filled class. Every instance
+states its 'Property' type, as there is no default. The sections below say what
+each choice of 'Property' type means. They continue one type, a hotel booking
 with a guest:
 
 @
@@ -104,11 +103,26 @@ data Booking = Booking { bookingGuest :: Guest, bookingNights :: Int }
 \$(deriveDescribable ''Booking)
 @
 
-== The default: the properties of the fields
+== Every instance states its 'Property'
 
-'Property' defaults to @t'Structural' Booking@, and 'propertyHolds' and
-'describeProperties' default to 'structuralHolds' and 'describeStructural'.
-These enforce the properties of the fields of the type. So with
+An instance that leaves @type Property@ out does not compile. For
+@instance Surveyable Booking@ with no @type Property Booking@, GHC reports
+
+@
+No instance for ‘Finite (Property Booking)’
+  arising from the superclasses of an instance declaration
+No instance for ‘StandardProperties (Property Booking) Booking’
+  arising from a use of ‘Data.Shroom.Class.Surveyable.$dmpropertyHolds’
+@
+
+and the second error once more for 'describeProperties'. Neither message names
+the fix. @Property Booking@ stays unreduced in both because the instance names no
+type for it. Write @type Property Booking = …@ in the instance, with one of the
+choices below.
+
+== The properties of the fields: @type Property Booking = Structural Booking@
+
+With
 
 @
 instance Surveyable Booking where
@@ -116,12 +130,14 @@ instance Surveyable Booking where
 @
 
 every property of @Guest@ is a property of @Booking@. The model is told about it, and
-it is checked on the parsed answer. The default needs the @generics-sop@
-classes t'Generics.SOP.Generic' and t'Generics.SOP.HasDatatypeInfo' for your type, both derivable
+it is checked on the parsed answer. 'propertyHolds' and 'describeProperties'
+are filled in as 'structuralHolds' and 'describeStructural', so nothing else is
+written. This needs the @generics-sop@ classes t'Generics.SOP.Generic' and
+t'Generics.SOP.HasDatatypeInfo' for your type, both derivable
 (@deriving anyclass@) from t'GHC.Generics.Generic'. Each type of a field
 needs a 'Surveyable' instance of its own.
 
-== Opting out: @type Property Booking = Void@
+== No properties: @type Property Booking = Void@
 
 If you don't require the type to fulfil any properties, not even those of its
 fields, write
@@ -135,7 +151,7 @@ and nothing else: 'propertyHolds' and 'describeProperties' are then filled in
 (vacuously) as well. This needs neither the @generics-sop@ instances for your
 type nor 'Surveyable' instances for its fields.
 
-== A custom 'Property' replaces the default
+== Properties of your own
 
 If you require a property of your own, name a 'Property' type for it. Say a
 booking is for at least one night:
@@ -150,12 +166,13 @@ instance Surveyable Booking where
   describeProperties _ AtLeastOneNight = Just \"A booking is for at least one night.\"
 @
 
-This replaces the default entirely: the properties of the fields are neither
-told to the model nor checked. (A @Booking@ with a property of its own loses the
+This replaces the properties of the fields entirely: they are neither told to
+the model nor checked. (A @Booking@ with a property of its own loses the
 properties of its @Guest@ this way.) A custom 'Property' also needs __both__
 'propertyHolds' and 'describeProperties' written out. Leaving one out is a
-compile error naming 'PropertyDefault' (@No instance for ‘PropertyDefault
-BookingProperty Booking’@), not a silent default of 'True' or 'Nothing'.
+compile error naming 'StandardProperties' with your concrete property type
+(@No instance for ‘StandardProperties BookingProperty Booking’@), not a silent
+default of 'True' or 'Nothing'.
 
 To keep the properties of the fields next to your own, combine the two with
 'Either' and hand the structural half to 'structuralHolds' and
@@ -177,7 +194,7 @@ All four equations are needed, or the instance is an incomplete pattern match.
 == Container fields have their elements' properties
 
 If a field of your type is a list, a 'NonEmpty', a 'Set' or a 'Maybe', then
-under a bare instance the properties of its elements are properties of the
+under @t'Structural'@ the properties of its elements are properties of the
 whole value. A @[Speaker]@ field contributes every property of @Speaker@: the
 model is told it under a label, \"Every element\", and every element is
 checked. A @Maybe Name@ field does the same under the label \"If present\", and
@@ -192,8 +209,8 @@ its 'Property'. \"Directly recursive\" means a field of its own type, also under
 list, 'NonEmpty', 'Set' or 'Maybe', like the @Neg Expr@ in @data Expr = Lit Int
 | Neg Expr@ or the @[Tree]@ in @data Tree = Node [Tree]@, since a container has
 its element's properties. \"Mutually recursive\" means the same through another
-type's bare instance, or through a polymorphic type instantiated at the
-recursive one. With a bare @instance Surveyable Expr@, 'Data.Shroom.Class.Surveyable.description' and
+type's t'Structural' properties, or through a polymorphic type instantiated at the
+recursive one. With @type Property Expr = Structural Expr@, 'Data.Shroom.Class.Surveyable.description' and
 the @shroom@ package's check of a value's properties never finish, because the
 properties of @Expr@ contain the properties of @Expr@, although the 'Finite'
 instance of t'Structural' claims they end. Nothing in the types prevents it.
@@ -222,7 +239,7 @@ Title@, which needs @UndecidableInstances@ in your module.
 == A field of a type without shroom classes
 
 If a field of your type has a type without 'Describable' and 'Surveyable'
-instances, such as a type from a third-party package, a bare instance does not
+instances, such as a type from a third-party package, @type Property Hotel = Structural Hotel@ does not
 compile. For a record
 
 @
@@ -241,27 +258,24 @@ In the instance declaration for ‘Surveyable Hotel’
 and @\$(deriveDescribable ''Hotel)@ reports @No instance for ‘Describable
 Version’@ at its splice. Either give the field type its own instances, or a
 @newtype@ around it to avoid an orphan instance. Or opt out on the enclosing
-type with @type Property Hotel = Void@, as in the section \"Opting out\" above. That removes the 'Surveyable' error only, as
+type with @type Property Hotel = Void@, as in the section \"No properties\" above. That removes the 'Surveyable' error only, as
 'Data.Shroom.Class.TH.deriveDescribable' still needs a 'Describable' instance for the field type.
 -}
 class (Describable a, Finite (Property a)) => Surveyable a where
   {- | The type of properties for @a@, which must have a 'Finite' instance.
-    Defaults to @t'Structural' a@, the properties of @a@'s fields; see the
-    class for the other choices.
+    There is no default. The class lists the choices and their needs.
   -}
   type Property a :: Type
 
-  type Property a = Structural a
-
   {- | Whether the property holds for the value, used to validate a parsed
-    response. Written out unless 'Property' is its default or 'Void'.
+    response. Written out unless 'Property' is t'Structural' or 'Void'.
 
     Hint: If you have an "informal" property (like "is an english name")
     that can't be easily checked with code,
     you can still include it in 'describeProperties' and return 'True' here.
   -}
   propertyHolds :: a -> Property a -> Bool
-  default propertyHolds :: (PropertyDefault (Property a) a) => a -> Property a -> Bool
+  default propertyHolds :: (StandardProperties (Property a) a) => a -> Property a -> Bool
   propertyHolds = defaultHolds
 
   {- | Human-readable description of a property, used in the prompt, or
@@ -269,10 +283,10 @@ class (Describable a, Finite (Property a)) => Surveyable a where
     by 'propertyHolds', but the model is not told what to aim at, so it meets
     the property only by chance, and the repair turn cannot say which property
     broke. Describe every property you check, unless the model meets it anyway.
-    Written out unless 'Property' is its default or 'Void'.
+    Written out unless 'Property' is t'Structural' or 'Void'.
   -}
   describeProperties :: Proxy a -> Property a -> Maybe Text
-  default describeProperties :: (PropertyDefault (Property a) a) => Proxy a -> Property a -> Maybe Text
+  default describeProperties :: (StandardProperties (Property a) a) => Proxy a -> Property a -> Maybe Text
   describeProperties = defaultDescribe
 
   {- | Representative example values, included in the prompt when non-empty, in
@@ -363,7 +377,7 @@ deriving via (Every \"Every entry\" Roster a) instance (Surveyable a) => Surveya
 
 This needs @DerivingVia@, and @UndecidableInstances@ since the derived
 'Property' is a type family application. A field of type @Roster Speaker@ then
-contributes the properties of @Speaker@ to the structural default of the type
+contributes the properties of @Speaker@ to the structural properties of the type
 that holds it. A type recursive through such a container needs the opt-out that
 'Surveyable' describes for recursive types.
 
@@ -385,7 +399,7 @@ In the @type Property@ instance, name the element's concrete property type (here
 latter without @UndecidableInstances@, as a type family application is no
 smaller than the instance's own left-hand side. Do not combine such a lift with
 @t'Structural' X@ for a container field of @X@ whose element properties it
-lifts. The structural default already tells and checks them, so they would be
+lifts. The structural properties already tell and check them, so they would be
 told and checked twice.
 -}
 newtype Every (label :: Symbol) (f :: Type -> Type) (a :: Type)
@@ -450,7 +464,7 @@ every field of every constructor, each a property of the field's own type.
 
 A t'Structural' value picks a constructor of @a@, then one of that
 constructor's fields, then one of the properties of the field's type. It is the
-default 'Property' of 'Surveyable', where its use and requirements are
+'Property' to name for the properties of the fields, see 'Surveyable', where its use and requirements are
 explained. It is a newtype, not a type family, so that naming it as a
 'Property' needs no @UndecidableInstances@ in the user's module.
 
@@ -555,13 +569,16 @@ fieldNameAt i (Record _ fields) = case drop i (hcollapse (hmap (\(FieldInfo name
 fieldNameAt _ _ = Nothing
 
 {- | A class for those property types that have default 'propertyHolds' and
-'describeProperties' implementations.
+'describeProperties' implementations: 'Void' and t'Structural'.
 
-Exported only because GHC names it in the error for a custom 'Property' whose
-instance leaves 'propertyHolds' or 'describeProperties' out, see 'Surveyable'.
-Do not write instances of this class.
+Exported only because GHC names it in compile errors of two kinds, both
+explained in 'Surveyable'. With an unreduced @Property Booking@ as its first
+argument, next to @No instance for ‘Finite (Property Booking)’@, the instance
+for @Booking@ states no @type Property@. With a concrete type of your own, such
+as @BookingProperty@, the instance names that type and leaves 'propertyHolds'
+or 'describeProperties' out. Do not write instances of this class.
 -}
-class PropertyDefault p a where
+class StandardProperties p a where
   -- | The default 'propertyHolds'.
   defaultHolds :: a -> p -> Bool
 
@@ -569,12 +586,12 @@ class PropertyDefault p a where
   defaultDescribe :: Proxy a -> p -> Maybe Text
 
 -- | No properties: nothing to check, nothing to describe.
-instance PropertyDefault Void a where
+instance StandardProperties Void a where
   defaultHolds _ = absurd
   defaultDescribe _ = absurd
 
 -- | The properties of the fields, see t'Structural'.
-instance (Generic a, HasDatatypeInfo a, All2 Surveyable (Code a)) => PropertyDefault (Structural a) a where
+instance (Generic a, HasDatatypeInfo a, All2 Surveyable (Code a)) => StandardProperties (Structural a) a where
   defaultHolds = structuralHolds
   defaultDescribe = describeStructural
 

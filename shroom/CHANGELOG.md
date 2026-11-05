@@ -2,10 +2,16 @@
 
 ## 0.1.1.0 -- unreleased
 
+* **Breaking: `Surveyable`'s `Property` has no default; state it.** `shroom` re-exports
+  `Data.Shroom.Class`, where `Property` defaulted to `Structural a`, so a bare
+  `instance Surveyable X` no longer compiles. Write `type Property X = Structural X` to keep the
+  properties of `X`'s fields, or `type Property X = Void` for none. `PropertyDefault`, named in the
+  compile errors, is renamed `StandardProperties`. `shroom-class`'s changelog has the errors and the
+  migration.
 * **Breaking: container fields have their elements' properties, and `Promptable` of `[a]`,
   `NonEmpty a`, `Set a` and `Maybe a` now needs `Surveyable a`** (it was `Describable a`; the
   `Surveyable` instances of the four need it too). A bare prompt of such a container, and a container
-  field of a type with the structural default, tells the model the element's properties under a
+  field of a `Structural` type, tells the model the element's properties under a
   label ("Every element: …", "If present: …") and checks them on every element, so a reply that was
   accepted before can get a repair turn. An element type that has only a `Describable` instance
   needs a `Surveyable` one (`type Property X = Void` is enough). A type recursive through a

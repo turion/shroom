@@ -46,8 +46,8 @@ It does not choose a prompting strategy, which <#partByPart Prompting part by pa
   superclasses of 'Promptable'.
 * <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:Generic SOP.Generic> and
   <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:HasDatatypeInfo SOP.HasDatatypeInfo>
-  serve the default of 'Surveyable',
-  which checks the properties of every field of the record.
+  serve @type Property Recipe = 'Structural' Recipe@ in the 'Surveyable'
+  instance, which checks the properties of every field of the record.
 
 == Prompting part by part #partByPart#
 
