@@ -34,10 +34,6 @@ module Data.Shroom.Class.Surveyable (
   describeStructural,
   fieldNameAt,
 
-  -- ** The recursion check
-  NoStructuralLoop,
-  PropertyNotOnPath,
-
   -- ** Defaults of the methods of Surveyable
   PropertyDefault (..),
 
@@ -48,15 +44,13 @@ module Data.Shroom.Class.Surveyable (
 
 -- base
 import Data.Int (Int64)
-import Data.Kind (Constraint, Type)
+import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Proxy (Proxy (..))
-import Data.Type.Bool (type (||))
-import Data.Type.Equality (type (==))
 import Data.Typeable (Typeable, typeRep)
 import Data.Void (Void, absurd)
 import GHC.Generics (Generically (..))
-import GHC.TypeLits (ErrorMessage (..), KnownSymbol, Symbol, TypeError, symbolVal)
+import GHC.TypeLits (KnownSymbol, Symbol, symbolVal)
 import Numeric.Natural (Natural)
 
 -- containers
@@ -192,17 +186,18 @@ behaviour with one @deriving via@ line, see t'Every'.
 
 == Recursive types
 
-A type that is directly or mutually recursive must not use the structural
-default. \"Directly recursive\" means a field of its own type, also under a
+A type that is directly or mutually recursive must not have t'Structural' as
+its 'Property'. \"Directly recursive\" means a field of its own type, also under a
 list, 'NonEmpty', 'Set' or 'Maybe', like the @Neg Expr@ in @data Expr = Lit Int
 | Neg Expr@ or the @[Tree]@ in @data Tree = Node [Tree]@, since a container has
 its element's properties. \"Mutually recursive\" means the same through another
 type's bare instance, or through a polymorphic type instantiated at the
-recursive one. A bare @instance Surveyable Expr@ is a compile error that names
-the type and the opt-out, because the properties of @Expr@ contain the
-properties of @Expr@, and listing them would never end. Only a cycle is
-rejected: two fields of one type are fine. 'NoStructuralLoop' is the check. Opt out on the recursive
-type with @type Property Expr = Void@, or give it a custom 'Property' that does
+recursive one. With a bare @instance Surveyable Expr@, 'Data.Shroom.Class.Surveyable.description' and
+the @shroom@ package's check of a value's properties never finish, because the
+properties of @Expr@ contain the properties of @Expr@, although the 'Finite'
+instance of t'Structural' claims they end. Nothing in the types prevents it.
+A cycle is what never ends: two fields of one type are fine. Opt out on the
+recursive type with @type Property Expr = Void@, or give it a custom 'Property' that does
 not contain @t'Structural' Expr@.
 
 To keep the other properties of a recursive type, name the properties of its
@@ -369,8 +364,7 @@ This needs @DerivingVia@, and @UndecidableInstances@ since the derived
 'Property' is a type family application. A field of type @Roster Speaker@ then
 contributes the properties of @Speaker@ to the structural default of the type
 that holds it. A type recursive through such a container needs the opt-out that
-'Surveyable' describes for recursive types. Without it, the bare instance is a
-compile error.
+'Surveyable' describes for recursive types.
 
 'everyHolds' and 'describeEvery' are the pair behind it. They also lift the
 element's properties into a custom 'Property', as one side of an 'Either', when
@@ -464,9 +458,9 @@ constructor and then field order. A constructor without fields, and a field
 whose own 'Property' is empty, contribute nothing.
 
 A type recursive through its own structural properties has no finite
-'Universe', so its bare @instance Surveyable@ is a compile error, see
-'NoStructuralLoop'. Code generic over @t'Structural' a@ that lists its
-properties needs @'Finite' (t'Structural' a)@ in its context.
+'Universe', although the 'Finite' instance claims one. With t'Structural' as
+its 'Property', 'Data.Shroom.Class.Surveyable.description' and the @shroom@ package's check run forever. See
+'Surveyable' for what to write instead.
 -}
 newtype Structural a = Structural (NS (NS PropertyOf) (Code a))
 
@@ -474,13 +468,13 @@ deriving instance (Eq (NS (NS PropertyOf) (Code a))) => Eq (Structural a)
 
 deriving instance (Show (NS (NS PropertyOf) (Code a))) => Show (Structural a)
 
-instance (All2 Surveyable (Code a), NoStructuralLoop a) => Universe (Structural a) where
+instance (All2 Surveyable (Code a)) => Universe (Structural a) where
   universe = Structural <$> universeConstructors
 
 {- | The structural properties are finitely many, as the 'Property' of each field
-is 'Finite' and the type does not recur through them, see 'NoStructuralLoop'.
+is 'Finite', unless the type recurs through them, see t'Structural'.
 -}
-instance (All2 Surveyable (Code a), NoStructuralLoop a) => Finite (Structural a)
+instance (All2 Surveyable (Code a)) => Finite (Structural a)
 
 universeConstructors :: forall xss. (All2 Surveyable xss) => [NS (NS PropertyOf) xss]
 universeConstructors = case sList :: SList xss of
@@ -558,81 +552,6 @@ fieldNameAt i (Record _ fields) = case drop i (hcollapse (hmap (\(FieldInfo name
   name : _ -> Just name
   [] -> Nothing
 fieldNameAt _ _ = Nothing
-
-{- | Rejects, at compile time, a type @a@ whose structural 'Property' would
-enumerate itself: the constraint of the 'Universe' and 'Finite' instances of
-@'Structural' a@, so that a bare @instance Surveyable a@ for such a type does not
-compile. See the recursion section in 'Surveyable' for what to write instead.
-
-It walks 'Code' of @a@: for each field type @x@ it looks at @'Property' x@ and,
-at each @'Structural' y@ in it (both sides of an 'Either', and a container's
-'Property' is its element's), walks @y@ in turn. Meeting a type that is already
-on the path from the root to the field being looked at is a 'TypeError'. The
-path is extended on descent and not shared between sibling fields, so two fields
-of one structural type (a diamond) are accepted and only a real cycle is not. A
-'Property' holding no @'Structural' y@ ('Void', an enumeration, a custom type)
-ends the walk, which is what the opt-out @type Property X = Void@ relies on.
-
-Generic code over @'Structural' a@ needs the constraint in its context: write
-@'Finite' ('Structural' a)@ (or just this constraint) next to @'All2' 'Surveyable'
-('Code' a)@.
--}
-type NoStructuralLoop (a :: Type) = NotOnPath '[] a
-
-{- | The walk below @a@, given the types on the path from the root to @a@'s
-parent, in the order they were met.
--}
-type family NotOnPath (path :: [Type]) (a :: Type) :: Constraint where
-  NotOnPath path a = NotOnPathIf (ElemOf a path) path a
-
--- | Whether a type is in a list of types, by type equality.
-type family ElemOf (x :: Type) (xs :: [Type]) :: Bool where
-  ElemOf x '[] = 'False
-  ElemOf x (y ': ys) = (x == y) || ElemOf x ys
-
-type family NotOnPathIf (onPath :: Bool) (path :: [Type]) (a :: Type) :: Constraint where
-  NotOnPathIf 'True path a =
-    TypeError
-      ( 'ShowType a
-          ':<>: 'Text " is recursive through its structural properties, which would never end."
-          ':$$: 'Text "Give it `type Property "
-          ':<>: 'ShowType a
-          ':<>: 'Text " = Void`, which drops the properties of its other fields too,"
-          ':$$: 'Text "or a `Property` that does not contain `Structural "
-          ':<>: 'ShowType a
-          ':<>: 'Text "`."
-          ':$$: 'Text "The recursion section of `Surveyable` shows how to keep the properties of its other fields."
-      )
-  NotOnPathIf 'False path a = ConstructorsNotOnPath (a ': path) (Code a)
-
-type family ConstructorsNotOnPath (path :: [Type]) (xss :: [[Type]]) :: Constraint where
-  ConstructorsNotOnPath path '[] = ()
-  ConstructorsNotOnPath path (xs ': xss) = (FieldsNotOnPath path xs, ConstructorsNotOnPath path xss)
-
-type family FieldsNotOnPath (path :: [Type]) (xs :: [Type]) :: Constraint where
-  FieldsNotOnPath path '[] = ()
-  FieldsNotOnPath path (x ': xs) = (PropertyNotOnPath path (Property x), FieldsNotOnPath path xs)
-
-{- | The step of the walk at one field's 'Property' @p@: at a @'Structural' y@
-(and on both sides of an 'Either') the walk goes on, anywhere else it ends.
-
-A class with an incoherent catch-all instance rather than a closed type family
-with a catch-all equation, because @p@ is often @'Property' b@ for a type
-variable @b@, as in @instance ('Surveyable' c, 'Surveyable' g) => 'Surveyable'
-(Node c g)@. A type family equation does not fire on such a stuck argument, so
-the instance would not compile, while the incoherent instance is picked there. It
-cannot be picked wrongly for a concrete @p@: for @'Structural' y@ and @'Either' l
-r@ the more specific instances win, and for a stuck @p@ there is nothing to
-check yet. The check is made where the type variable is instantiated, as the
-walk goes on from the instance of the instantiated type.
--}
-class PropertyNotOnPath (path :: [Type]) (p :: Type)
-
-instance {-# INCOHERENT #-} PropertyNotOnPath path p
-
-instance (NotOnPath path y) => PropertyNotOnPath path (Structural y)
-
-instance (PropertyNotOnPath path l, PropertyNotOnPath path r) => PropertyNotOnPath path (Either l r)
 
 {- | A class for those property types that have default 'propertyHolds' and
 'describeProperties' implementations.

@@ -2,24 +2,16 @@
 
 ## 0.1.1.0 -- unreleased
 
-* **Breaking: a directly or mutually recursive type with a bare `instance Surveyable X` is
-  rejected at compile time, with a message naming the opt-out.** With the structural default,
-  `universe @(Structural X)` would never end for a type with a field of its own type, also under a
-  container (`data Expr = Lit Int | Neg Expr`, `data Tree = Node [Tree]`), or that reaches itself
-  through another type's bare instance, or through a polymorphic type instantiated at the recursive
-  one (`data Grouping = Grouping (NonEmpty (Branch Cond Grouping))`). `description` and shroom's
-  retry loop would then run forever, in `shroom` before any request is sent and on every backend,
-  which is what such an instance did in 0.1.0.0. Now the `Universe` and `Finite` instances of
-  `Structural X` carry a check, `NoStructuralLoop X`, that walks the field types' structural
-  properties and fails with a `TypeError` when it meets a type again on its way down, so the bare
-  instance itself does not compile; the error names the type and says to give it
-  `type Property X = Void`, which drops the properties of its other fields too, or a `Property` that
-  does not contain `Structural X`. Two fields of one structural type are no recursion, and a
-  polymorphic bare instance such as `instance (Surveyable a) => Surveyable (Pair a)` is accepted, its
-  check being made where `a` is instantiated. Code that is generic over `Structural a` and
-  enumerates it now asks for `Finite (Structural a)` (or `NoStructuralLoop a`) in its context. The
-  test suite checks the rejection by compiling the fixtures in `test/fixtures` with
-  `ghc -fno-code`.
+* **A directly or mutually recursive type must not have `Structural X` as its `Property`: its
+  `universe` never ends,** although the `Finite (Structural X)` instance claims it is finite. This
+  holds for a field of its own type, also under a container (`data Expr = Lit Int | Neg Expr`,
+  `data Tree = Node [Tree]`), for a type that reaches itself through another type whose `Property`
+  is `Structural`, and through a polymorphic type instantiated at the recursive one (`data Grouping
+  = Grouping (NonEmpty (Branch Cond Grouping))`). `description` and shroom's retry loop then run
+  forever, in `shroom` before any request is sent and on every backend. Nothing in the types stops
+  it. Give the recursive type `type Property X = Void`, which drops the properties of its other
+  fields too, or a custom `Property` that does not contain `Structural X`. Two fields of one
+  structural type are no recursion.
 * **Breaking: a `Property` type must be `Finite`, not only `Universe`.** `Surveyable`'s superclass
   is now `Finite (Property a)` (from `Data.Universe.Class`, `universe-base`) instead of `Universe
   (Property a)`, and `typeProperties` enumerates with `universeF`. Migrate each property type by
@@ -58,8 +50,8 @@
   application). Nothing needs lifting by
   hand any more: a hand-written lift of such a field combined with `Structural X` would tell and
   check each element property twice. **A type recursive through a container** (`data Tree = Node
-  [Tree]`) is rejected with a bare instance, like a directly recursive one, and needs the same opt-out
-  (`type Property X = Void` or a custom `Property`). To keep the type's other properties, name the
+  [Tree]`) must not have `Structural X` as its `Property`, like a directly recursive one: it hangs
+  (use `type Property X = Void` or a custom `Property`). To keep the type's other properties, name the
   properties of its non-recursive fields and check the recursive field with `everyHolds`; the
   `Surveyable` Haddock shows it for `data Section = Section {heading :: Title, subsections ::
   [Section]}`. Part of <https://github.com/turion/shroom/issues/18>.

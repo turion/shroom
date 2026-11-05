@@ -2,12 +2,6 @@
 
 ## 0.1.1.0 -- unreleased
 
-* **Breaking: a directly or mutually recursive type with a bare `instance Surveyable X` is rejected
-  at compile time, with a message naming the opt-out.** In 0.1.0.0 it hung, before any request was
-  sent and on every backend, because the structural default enumerates its properties forever.
-  Opt out with `type Property X = Void` or a custom `Property`; `shroom-class`'s changelog has the
-  details. Code that is generic over `Structural a` and enumerates it now asks for
-  `Finite (Structural a)` in its context. (A recursive schema is in any case rejected by Claude.)
 * **Breaking: container fields have their elements' properties, and `Promptable` of `[a]`,
   `NonEmpty a`, `Set a` and `Maybe a` now needs `Surveyable a`** (it was `Describable a`; the
   `Surveyable` instances of the four need it too). A bare prompt of such a container, and a container
@@ -15,8 +9,8 @@
   label ("Every element: …", "If present: …") and checks them on every element, so a reply that was
   accepted before can get a repair turn. An element type that has only a `Describable` instance
   needs a `Surveyable` one (`type Property X = Void` is enough). A type recursive through a
-  container (`data Tree = Node [Tree]`) is now rejected at compile time, like a directly recursive
-  one, and needs the same opt-out. `shroom-class`'s changelog has the details.
+  container (`data Tree = Node [Tree]`) now hangs before any request is sent, like a directly
+  recursive one, and must not have `Structural` as its `Property` either. `shroom-class`'s changelog has the details.
 * **Behaviour change: a property whose `describeProperties` is `Nothing` is now enforced.** Until
   now the retry loop and `improve` checked a reply against the described properties only, so a
   property without a description was never enforced, whatever its `propertyHolds` said. Every
