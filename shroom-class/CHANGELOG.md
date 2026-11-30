@@ -11,6 +11,9 @@
   through JSON numbers with huge negative exponents, [HSEC-2026-0007](https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html).
 * `deriveJSONAndDescribable` derives aeson's JSON instances and the description of a type from one
   `Options` value, so that the description and the encoding cannot disagree.
+* `describeStructural` marks the constructor and field names in its sentences as Haskell names:
+  `Haskell field lastName: …` and `Haskell constructor Letter, Haskell field letterTo: …`
+  instead of `Field lastName: …` and `Constructor Letter, field letterTo: …`.
 
 ## 0.1.0.0 -- 2026-11-27
 

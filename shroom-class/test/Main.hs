@@ -803,8 +803,8 @@ main =
       , testGroup
           "custom property combined with the structural one"
           [ contains "own property" (description (Proxy @Registration)) "The email address must contain the registrant's name."
-          , contains "name field property" (description (Proxy @Registration)) "Field registrationName: The name must not be empty."
-          , contains "email field property" (description (Proxy @Registration)) "Field registrationEmail: The email address is not empty."
+          , contains "name field property" (description (Proxy @Registration)) "Haskell field registrationName: The name must not be empty."
+          , contains "email field property" (description (Proxy @Registration)) "Haskell field registrationEmail: The email address is not empty."
           , violations "a valid value violates nothing" 0 (Registration (Name "Ada") (Email "ada@example.org"))
           , violations "an own property violation is found" 1 (Registration (Name "Ada") (Email "bob@example.org"))
           , violations "a field property violation is found" 1 (Registration (Name "") (Email "ada@example.org"))

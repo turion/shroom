@@ -647,13 +647,17 @@ holdsField (_ :* vs) (S ps) = holdsField vs ps
 holdsField Nil p = case p of {}
 
 {- | Describe a structural property: the field's own 'describeProperties',
-prefixed with where it lives.
+prefixed with where it lives. This is the message a model gets when its
+response breaks a structural property, and it gives each constructor and field
+name as the Haskell name, marked as such. The model matches the Haskell names
+to the keys and tags of the JSON through the description of the type, which
+gives the Haskell name beside any JSON name that differs from it.
 
-* A record field is named @Field lastName: …@, a positional one by its
-  position and constructor, @Field 2 of Pair: …@.
+* A record field is named @Haskell field lastName: …@, a positional one by its
+  position and constructor, @Field 2 of Haskell constructor Pair: …@.
 * For a type with several constructors, the constructor is named as well:
-  @Constructor FruitApple, field kernels: …@ or
-  @Constructor FruitBanana, field 1: …@.
+  @Haskell constructor FruitApple, Haskell field kernels: …@ or
+  @Haskell constructor FruitBanana, field 1: …@.
 
 'Nothing' exactly when the field's own description of the property is.
 -}
@@ -668,11 +672,11 @@ describeConstructor multi (c :* _) (Z ps) = describeField prefix 0 ps
     conName = T.pack (constructorName c)
     prefix i = case fieldNameAt i c of
       Just name
-        | multi -> "Constructor " <> conName <> ", field " <> name
-        | otherwise -> "Field " <> name
+        | multi -> "Haskell constructor " <> conName <> ", Haskell field " <> name
+        | otherwise -> "Haskell field " <> name
       Nothing
-        | multi -> "Constructor " <> conName <> ", field " <> T.pack (show (i + 1))
-        | otherwise -> "Field " <> T.pack (show (i + 1)) <> " of " <> conName
+        | multi -> "Haskell constructor " <> conName <> ", field " <> T.pack (show (i + 1))
+        | otherwise -> "Field " <> T.pack (show (i + 1)) <> " of Haskell constructor " <> conName
 describeConstructor multi (_ :* cs) (S ps) = describeConstructor multi cs ps
 describeConstructor _ Nil p = case p of {}
 

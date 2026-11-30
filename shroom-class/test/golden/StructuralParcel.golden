@@ -1,9 +1,9 @@
 universe:
-  Structural (Z (Z (PropertyOf EmailNotEmpty))) | Constructor Letter, field letterTo: The email address is not empty.
-  Structural (Z (Z (PropertyOf EmailHasAtSign))) | Constructor Letter, field letterTo: The email address must contain an '@' character.
-  Structural (Z (S (Z (PropertyOf NameNotEmpty)))) | Constructor Letter, field letterFrom: The name must not be empty.
+  Structural (Z (Z (PropertyOf EmailNotEmpty))) | Haskell constructor Letter, Haskell field letterTo: The email address is not empty.
+  Structural (Z (Z (PropertyOf EmailHasAtSign))) | Haskell constructor Letter, Haskell field letterTo: The email address must contain an '@' character.
+  Structural (Z (S (Z (PropertyOf NameNotEmpty)))) | Haskell constructor Letter, Haskell field letterFrom: The name must not be empty.
   Structural (Z (S (Z (PropertyOf NameIsReal)))) | (undescribed)
-  Structural (S (Z (Z (PropertyOf NameNotEmpty)))) | Constructor Crate, field 1: The name must not be empty.
+  Structural (S (Z (Z (PropertyOf NameNotEmpty)))) | Haskell constructor Crate, field 1: The name must not be empty.
   Structural (S (Z (Z (PropertyOf NameIsReal)))) | (undescribed)
 value Letter {letterTo = Email {emailAddress = ""}, letterFrom = Name "Ada"}:
   Structural (Z (Z (PropertyOf EmailNotEmpty))): violated
