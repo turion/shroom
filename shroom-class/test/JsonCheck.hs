@@ -298,7 +298,7 @@ checkEncoded e =
 
 -- | The description of a type, with the encodings of examples of its constructors.
 encoded :: (Describable a) => String -> [Text] -> [Value] -> [Text] -> Proxy a -> Encoded
-encoded name own examples names p = Encoded name (describeType p) own examples names
+encoded name reservedKeys examples names p = Encoded name (describeType p) reservedKeys examples names
 
 -- | The keys the tagged object encoding writes of its own accord.
 taggedKeys :: [Text]

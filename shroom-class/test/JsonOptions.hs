@@ -2,6 +2,8 @@
 a splice can only run functions of other modules.
 -}
 module JsonOptions (
+  snakeOptions,
+  snakeTaggedOptions,
   snakeWith,
   snakeFieldsOnly,
   snakeTagsOnly,
@@ -14,7 +16,7 @@ module JsonOptions (
 import Data.Aeson (Options (..), SumEncoding (..), camelTo2, defaultOptions, defaultTaggedObject)
 
 -- base
-import Data.Char (toLower)
+import Data.Char (isUpper, toLower)
 import Data.List (stripPrefix)
 
 -- template-haskell
@@ -29,13 +31,21 @@ snakeWith encoding =
     , sumEncoding = encoding
     }
 
+-- | Snake case keys and tags, with the default sum encoding.
+snakeOptions :: Options
+snakeOptions = snakeWith defaultTaggedObject
+
+-- | Like 'snakeOptions', and a type with a single constructor is tagged too.
+snakeTaggedOptions :: Options
+snakeTaggedOptions = snakeOptions {tagSingleConstructors = True}
+
 -- | Snake case keys, and tags as the constructor names.
 snakeFieldsOnly :: Options
-snakeFieldsOnly = (snakeWith defaultTaggedObject) {constructorTagModifier = id}
+snakeFieldsOnly = snakeOptions {constructorTagModifier = id}
 
 -- | Snake case tags, and keys as the field names.
 snakeTagsOnly :: Options
-snakeTagsOnly = (snakeWith defaultTaggedObject) {fieldLabelModifier = id}
+snakeTagsOnly = snakeOptions {fieldLabelModifier = id}
 
 {- | The settings of connect's @jsonOptions@: a field loses an underscore and the name of its
 type, then starts in lower case. The first letter stands in for connect's @camel@, which is
@@ -61,18 +71,22 @@ a single constructor without a tag.
 -}
 statisticOptions :: Name -> Options
 statisticOptions n =
-  (connectOptions n)
+  base
     { sumEncoding = ObjectWithSingleField
     , constructorTagModifier = shortConstructorName (nameBase n)
     , tagSingleConstructors = False
     }
+  where
+    base = connectOptions n
 
 -- | 'statisticOptions' for a type with exactly one nullary constructor, which is written as its tag.
 statisticSingleTaggedOptions :: Name -> Options
-statisticSingleTaggedOptions n = (statisticOptions n) {tagSingleConstructors = True}
+statisticSingleTaggedOptions n = base {tagSingleConstructors = True}
+  where
+    base = statisticOptions n
 
 -- | A constructor name without the name of its type, as far as a word of its own is left.
 shortConstructorName :: String -> String -> String
 shortConstructorName typeName constructor = case stripPrefix typeName constructor of
-  Just short@(c : _) | c `elem` ['A' .. 'Z'] -> short
+  Just short@(c : _) | isUpper c -> short
   _ -> constructor

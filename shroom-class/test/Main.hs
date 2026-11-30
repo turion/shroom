@@ -49,7 +49,7 @@ import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Data.Shroom.Class
 import Data.Shroom.Class.TH (deriveDescribable, deriveDescribableWithOptions)
 import JsonCheck (jsonChecks)
-import SnakeOptions (snakeOptions, snakeTaggedOptions)
+import JsonOptions (snakeOptions, snakeTaggedOptions)
 
 -- | A person with a name and an age.
 data Person = Person
@@ -793,7 +793,7 @@ main =
                   , "  - postmark_town (Haskell field postmarkTown): The town that stamped it."
                   ]
           , testCase "a field whose name the options leave alone is listed once" $
-              assertBool "the unrenamed field has no Haskell name beside it" ("- stamps (integer): How many stamps it carries." `elem` T.lines (description (Proxy @Envelope)))
+              length (filter (== "- stamps (integer): How many stamps it carries.") $ T.lines $ description $ Proxy @Envelope) @?= 1
           , testCase "a renamed field of a single-constructor record keeps its JSON type" $
               assertBool
                 "the type sits between the JSON name and the Haskell name"

@@ -71,7 +71,6 @@ test-suite shroom-class-test
   other-modules:
     JsonCheck
     JsonOptions
-    SnakeOptions
 
   default-language: GHC2024
   build-depends:
