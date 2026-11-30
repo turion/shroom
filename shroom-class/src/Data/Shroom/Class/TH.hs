@@ -6,12 +6,22 @@ Description : Derive Describable instances from Haddock comments with Template H
 
 'deriveDescribable' generates a complete 'Describable' instance for a type from its
 Haddock comments and its fields. 'deriveDescribableExp' generates the
-'describeType' body alone, for a hand-written instance.
+'describeType' body alone, for a hand-written instance. For a type that is
+encoded with its own aeson 'Options', 'deriveDescribableWithOptions' and
+'deriveDescribableExpWithOptions' describe it by the names the model writes.
 
 The type's own module must be compiled with the @-haddock@ GHC flag, because the
 splices read the Haddock comments from the compiler. See 'deriveDescribable'.
 -}
-module Data.Shroom.Class.TH (deriveDescribable, deriveDescribableExp) where
+module Data.Shroom.Class.TH (
+  deriveDescribable,
+  deriveDescribableWithOptions,
+  deriveDescribableExp,
+  deriveDescribableExpWithOptions,
+) where
+
+-- aeson
+import Data.Aeson (Options (..), defaultOptions)
 
 -- base
 import Data.Kind qualified as Kind
@@ -110,13 +120,62 @@ which GHC does not set by default. Add @ghc-options: -haddock@ to the
 GHC discards the comments and the splice fails with the error below.
 
 __Error__: A compile-time error is raised if no Haddock documentation is found.
+
+This describes the type by its Haskell names, as aeson's 'defaultOptions' encode
+it. For a type that is encoded with other 'Options', use
+'deriveDescribableWithOptions'.
 -}
 deriveDescribable ::
   -- | The type to describe, as a quoted name such as @''User@.
   Name ->
   Q [Dec]
-deriveDescribable name = do
-  body <- deriveDescribableExp name
+deriveDescribable = deriveDescribableWithOptions defaultOptions
+
+{- | Generate a complete 'Describable' instance, as 'deriveDescribable' does, for a
+type that is encoded with its own aeson 'Options'. Use it so that the description
+names each constructor and field as the model must write it.
+
+@
+-- | A letter to a recipient.
+data Letter = Letter
+  { letterTo :: Text
+  -- ^ Who receives the letter.
+  , letterBody :: Text
+  -- ^ What the letter says.
+  }
+
+\$(deriveDescribableWithOptions letterOptions ''Letter)
+@
+
+With @letterOptions@ set to @defaultOptions {fieldLabelModifier = camelTo2 '_'}@,
+the description lists @letter_to@ and @letter_body@. Where the name the model
+writes differs from the Haskell name, the Haskell name follows it:
+@- letter_to (Haskell field letterTo): Who receives the letter.@ Where the two
+are equal, the line shows the name alone.
+
+A constructor of a type with several constructors is listed by the
+'constructorTagModifier' of the 'Options', and a documented record field by its
+'fieldLabelModifier'. A positional field keeps its @field N@ label. With
+'tagSingleConstructors', a type with a single constructor lists that constructor
+by its tag too. The description lists names only. It does not show how the
+'Options' lay out the JSON, so a field that 'unwrapUnaryRecords' leaves without a
+key is still listed by name.
+
+The splice applies the modifiers while the module compiles, so the 'Options'
+value must come from another module, or be written inline in the splice, as for
+aeson's own @deriveJSON@. Pass the same value that encodes the type, for example
+the one given to <https://hackage.haskell.org/package/aeson/docs/Data-Aeson.html#v:genericToJSON genericToJSON>.
+
+Everything else is as for 'deriveDescribable'.
+-}
+deriveDescribableWithOptions ::
+  -- | The aeson options the type is encoded with.
+  Options ->
+  -- | The type to describe, as a quoted name such as @''Letter@.
+  Name ->
+  Q [Dec]
+deriveDescribableWithOptions opts name = do
+  body <- deriveDescribableExpWithOptions opts name
   (typeVars, fieldTypes) <- getTypeShape name
   let describeTypeClause = ValD (VarP 'describeType) (NormalB body) []
       -- referencedTypes = \_ -> reach @T1 <> (reach @T2 <> (... <> mempty)),
@@ -257,12 +316,37 @@ the line above the argument's type) is collected the same way; this is the layou
 that fourmolu rewrites the trailing comments into, and it renders unchanged.
 
 Prefer 'deriveDescribable' for the common case where a full instance is needed.
+For a type that is encoded with its own aeson 'Options', see
+'deriveDescribableExpWithOptions'.
 -}
 deriveDescribableExp ::
   -- | The type to describe, as a quoted name such as @''MyType@.
   Name ->
   Q Exp
-deriveDescribableExp name = do
+deriveDescribableExp = deriveDescribableExpWithOptions defaultOptions
+
+{- | Produce the 'describeType' method body for a type that is encoded with its own
+aeson 'Options', as 'deriveDescribableExp' does for one encoded with the defaults. Use
+it inside a manually written 'Describable' instance, so that the description names each
+constructor and field as the model must write it:
+
+@
+instance Describable Letter where
+  describeType = \$(deriveDescribableExpWithOptions letterOptions ''Letter)
+  referencedTypes _ = reach \@Text
+@
+
+The listing is that of 'deriveDescribableWithOptions', which also says where the
+'Options' value must come from. As with 'deriveDescribableExp', the instance writes
+'referencedTypes' itself.
+-}
+deriveDescribableExpWithOptions ::
+  -- | The aeson options the type is encoded with.
+  Options ->
+  -- | The type to describe, as a quoted name such as @''Letter@.
+  Name ->
+  Q Exp
+deriveDescribableExpWithOptions opts name = do
   mdoc <- getDoc (DeclDoc name)
   doc <- case mdoc of
     Nothing ->
@@ -275,7 +359,7 @@ deriveDescribableExp name = do
           <> "  2. Compile with the -haddock GHC flag (e.g. add 'ghc-options: -haddock' to your .cabal file).\n"
           <> "  3. Separate the type declaration from this splice with $(pure []) if they are in the same module."
     Just d -> pure d
-  constructorDocs <- getConstructorDocs name
+  constructorDocs <- getConstructorDocs opts name
   -- Build: \_ -> pack "<doc>"
   -- Haddock docs have a leading space, no trailing newline, and escape "/" as "\/"
   let unescapeHaddock [] = []
@@ -291,38 +375,54 @@ deriveDescribableExp name = do
           <> maybe "\n" ((": " <>) . normalizeDoc) mcd
           <> concatMap (renderField "  ") fields
       -- A single constructor is the type itself, so its own doc (if any) is a line of its own,
-      -- and its fields are listed directly.
+      -- and its fields are listed directly. With tagSingleConstructors it is listed by its tag, as in a sum.
       constructorLines = case constructorDocs of
-        [(_, mcd, fields)] -> maybe "" normalizeDoc mcd <> concatMap (renderField "") fields
+        [(_, mcd, fields)]
+          | not (tagSingleConstructors opts) ->
+              maybe "" normalizeDoc mcd <> concatMap (renderField "") fields
         cons -> concatMap renderConstructor cons
       fullDoc = normalizeDoc doc <> constructorLines
       docLit = litE (stringL fullDoc)
   [|\_ -> pack $docLit|]
 
-{- | Collect, for each constructor of a type, its name, its Haddock (if any), and
-the (label, doc) pairs of its documented fields: a record field is labelled by its
-name, a positional field (read with @'ArgDoc'@) by @field N@ with @N@ counting from 1.
-Undocumented fields are left out.
+{- | Collect, for each constructor of a type, its label, its Haddock (if any), and
+the (label, doc) pairs of its documented fields. The constructor is labelled by the
+'constructorTagModifier' of the 'Options' applied to its name, and a record field by
+the 'fieldLabelModifier' applied to its name. Where that differs from the Haskell name,
+the label is followed by the Haskell name, marked. A positional field (read with
+@'ArgDoc'@) is labelled by @field N@ with @N@ counting from 1. Undocumented fields are
+left out.
 
 A one-line trailing comment after a constructor and all its arguments documents the
 constructor, not its last argument. GHC attaches argument docs only if the constructor
 has a leading Haddock comment, or each argument stands on a line of its own with its
 own trailing comment.
 -}
-getConstructorDocs :: Name -> Q [(String, Maybe String, [(String, String)])]
-getConstructorDocs name = do
+getConstructorDocs :: Options -> Name -> Q [(String, Maybe String, [(String, String)])]
+getConstructorDocs opts name = do
   (_, cons) <- reifyCons name
   mapM collect cons
   where
     collect con = do
       let cn = conName con
       cdoc <- getDoc (DeclDoc cn)
-      recordPairs <- mapM (\fn -> (nameBase fn,) <$> getDoc (DeclDoc fn)) [n | (Just n, _) <- conFields con]
+      recordPairs <- mapM (\fn -> (fieldLabel fn,) <$> getDoc (DeclDoc fn)) [n | (Just n, _) <- conFields con]
       positionalPairs <-
         mapM
           (\i -> ("field " <> show (i + 1),) <$> getDoc (ArgDoc cn i))
           [0 .. length [() | (Nothing, _) <- conFields con] - 1]
-      pure (nameBase cn, cdoc, [(fn, d) | (fn, Just d) <- recordPairs <> positionalPairs])
+      pure (constructorLabel cn, cdoc, [(fn, d) | (fn, Just d) <- recordPairs <> positionalPairs])
+
+    constructorLabel = marked "constructor" (constructorTagModifier opts)
+    fieldLabel = marked "field" (fieldLabelModifier opts)
+
+    -- The name as the model writes it, followed by the Haskell name where the two differ.
+    marked :: String -> (String -> String) -> Name -> String
+    marked kind modifier n
+      | written == nameBase n = written
+      | otherwise = written <> " (Haskell " <> kind <> " " <> nameBase n <> ")"
+      where
+        written = modifier (nameBase n)
 
     conName (NormalC n _) = n
     conName (RecC n _) = n

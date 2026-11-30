@@ -767,7 +767,9 @@ description p =
 For each line @- fieldName: doc@ in the description, look up @fieldName@ in the
 @properties@ map of the schema and insert the JSON type in parentheses:
 @- fieldName (string): doc@. Lines that do not match the pattern or lack a
-known type are left unchanged.
+known type are left unchanged. A field that is listed by its JSON name with its Haskell
+name after it, as @- letter_to (Haskell field letterTo): doc@, is looked up by the JSON name,
+and the type goes between the two: @- letter_to (string) (Haskell field letterTo): doc@.
 -}
 annotateFieldTypes ::
   -- | The OpenAPI schema of the type.
@@ -802,9 +804,10 @@ annotateFieldTypes schema = T.unlines . fmap annotateLine . T.lines
     annotateLine line = case T.stripPrefix "- " line of
       Nothing -> line
       Just rest ->
-        let (fieldName, afterColon) = T.breakOn ":" rest
-            trimmed = T.strip fieldName
+        let (label, afterColon) = T.breakOn ":" rest
+            -- A renamed field is labelled "name (Haskell field hsName)", and is looked up by its name.
+            (trimmed, haskellMark) = T.breakOn " (Haskell " (T.strip label)
             t = fieldType trimmed
          in if T.null t || T.null afterColon
               then line
-              else "- " <> trimmed <> " (" <> t <> ")" <> afterColon
+              else "- " <> trimmed <> " (" <> t <> ")" <> haskellMark <> afterColon

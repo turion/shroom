@@ -24,10 +24,10 @@ import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding (encodeUtf8)
 
 -- aeson
-import Data.Aeson (ToJSON)
+import Data.Aeson (ToJSON (toJSON), genericToJSON)
 
 -- openapi3
-import Data.OpenApi (ToSchema)
+import Data.OpenApi (ToSchema (declareNamedSchema), fromAesonOptions, genericDeclareNamedSchema)
 
 -- universe-base
 import Data.Universe.Class (Universe, universe)
@@ -47,7 +47,8 @@ import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 -- shroom-class
 
 import Data.Shroom.Class
-import Data.Shroom.Class.TH (deriveDescribable)
+import Data.Shroom.Class.TH (deriveDescribable, deriveDescribableWithOptions)
+import SnakeOptions (snakeOptions, snakeTaggedOptions)
 
 -- | A person with a name and an age.
 data Person = Person
@@ -516,6 +517,75 @@ $(deriveDescribable ''Tagged)
 
 instance (Typeable k, Typeable (a :: k)) => Surveyable (Tagged a) where type Property (Tagged a) = Void
 
+-- | A mailing, encoded with snake case keys and tags.
+data Mailing
+  = -- | A letter to a recipient.
+    PostLetter
+      { mailTo :: Text
+      -- ^ Who receives the letter.
+      , mailBody :: Text
+      -- ^ What the letter says.
+      , sealed :: Bool
+      -- ^ Whether the letter is sealed.
+      }
+  | -- | A parcel, weighed on the counter.
+    PostParcel
+      -- | The weight in grams.
+      Int
+  | Postcard
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (SOP.Generic, SOP.HasDatatypeInfo)
+
+instance ToJSON Mailing where
+  toJSON = genericToJSON snakeOptions
+
+instance ToSchema Mailing where
+  declareNamedSchema = genericDeclareNamedSchema $ fromAesonOptions snakeOptions
+
+-- | An envelope with a sender and a date of sending, encoded with snake case keys.
+data Envelope = Envelope
+  { envelopeSender :: Text
+  -- ^ Who sends the envelope.
+  , envelopeSendDate :: Text
+  -- ^ The day the envelope is sent.
+  , stamps :: Int
+  -- ^ How many stamps it carries.
+  }
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (SOP.Generic, SOP.HasDatatypeInfo)
+
+instance ToJSON Envelope where
+  toJSON = genericToJSON snakeOptions
+
+instance ToSchema Envelope where
+  declareNamedSchema = genericDeclareNamedSchema $ fromAesonOptions snakeOptions
+
+-- | A postmark, whose single constructor is tagged in its encoding.
+data Postmark = PostmarkStamp
+  { postmarkTown :: Text
+  -- ^ The town that stamped it.
+  }
+  deriving stock (Eq, Ord, Show, Generic)
+
+instance ToJSON Postmark where
+  toJSON = genericToJSON snakeTaggedOptions
+
+instance ToSchema Postmark where
+  declareNamedSchema = genericDeclareNamedSchema $ fromAesonOptions snakeTaggedOptions
+
+-- The options are written in another module, as a splice runs only functions of other modules.
+$(deriveDescribableWithOptions snakeOptions ''Mailing)
+
+instance Surveyable Mailing where type Property Mailing = Void
+
+$(deriveDescribableWithOptions snakeOptions ''Envelope)
+
+instance Surveyable Envelope where type Property Envelope = Void
+
+$(deriveDescribableWithOptions snakeTaggedOptions ''Postmark)
+
+instance Surveyable Postmark where type Property Postmark = Void
+
 -- | The lines of a description from the reachable-types section on, empty if it has none.
 reachableLines :: Text -> [Text]
 reachableLines = dropWhile (/= "The types above refer to the following types:") . T.lines
@@ -557,6 +627,8 @@ main =
       , golden "Delivery" $ description (Proxy @Delivery)
       , golden "Fruit" $ description (Proxy @Fruit)
       , golden "Tile" $ description (Proxy @Tile)
+      , golden "Mailing" $ description (Proxy @Mailing)
+      , golden "Envelope" $ description (Proxy @Envelope)
       , golden "StructuralContact" $
           structuralReport
             (Proxy @Contact)
@@ -709,6 +781,22 @@ main =
               assertBool "the second argument line is unchanged" ("- field 2: The vertical position." `elem` rendered)
           , testCase "undocumented positional fields add no lines" $
               describeType (Proxy @Wrapped) @?= "A wrapper whose constructor and field have no docs.\n"
+          ]
+      , testGroup
+          "types encoded with their own aeson options"
+          [ testCase "a single constructor tagged by the options is listed by its tag, with its Haskell name" $
+              describeType (Proxy @Postmark)
+                @?= T.unlines
+                  [ "A postmark, whose single constructor is tagged in its encoding."
+                  , "- postmark_stamp (Haskell constructor PostmarkStamp)"
+                  , "  - postmark_town (Haskell field postmarkTown): The town that stamped it."
+                  ]
+          , testCase "a field whose name the options leave alone is listed once" $
+              assertBool "the unrenamed field has no Haskell name beside it" ("- stamps (integer): How many stamps it carries." `elem` T.lines (description (Proxy @Envelope)))
+          , testCase "a renamed field of a single-constructor record keeps its JSON type" $
+              assertBool
+                "the type sits between the JSON name and the Haskell name"
+                ("- envelope_send_date (string) (Haskell field envelopeSendDate): The day the envelope is sent." `elem` T.lines (description (Proxy @Envelope)))
           ]
       , testGroup
           "custom property combined with the structural one"
