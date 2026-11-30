@@ -68,7 +68,11 @@ test-suite shroom-class-test
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Main.hs
-  other-modules: SnakeOptions
+  other-modules:
+    JsonCheck
+    JsonOptions
+    SnakeOptions
+
   default-language: GHC2024
   build-depends:
     shroom-class,

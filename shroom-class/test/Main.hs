@@ -48,6 +48,7 @@ import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
 import Data.Shroom.Class
 import Data.Shroom.Class.TH (deriveDescribable, deriveDescribableWithOptions)
+import JsonCheck (jsonChecks)
 import SnakeOptions (snakeOptions, snakeTaggedOptions)
 
 -- | A person with a name and an age.
@@ -798,6 +799,7 @@ main =
                 "the type sits between the JSON name and the Haskell name"
                 ("- envelope_send_date (string) (Haskell field envelopeSendDate): The day the envelope is sent." `elem` T.lines (description (Proxy @Envelope)))
           ]
+      , jsonChecks
       , testGroup
           "custom property combined with the structural one"
           [ contains "own property" (description (Proxy @Registration)) "The email address must contain the registrant's name."

@@ -8,7 +8,9 @@ Description : Derive Describable instances from Haddock comments with Template H
 Haddock comments and its fields. 'deriveDescribableExp' generates the
 'describeType' body alone, for a hand-written instance. For a type that is
 encoded with its own aeson 'Options', 'deriveDescribableWithOptions' and
-'deriveDescribableExpWithOptions' describe it by the names the model writes.
+'deriveDescribableExpWithOptions' describe it by the names the model writes, and
+'deriveJSONAndDescribable' derives the JSON instances and the description from the same
+'Options'.
 
 The type's own module must be compiled with the @-haddock@ GHC flag, because the
 splices read the Haddock comments from the compiler. See 'deriveDescribable'.
@@ -16,12 +18,14 @@ splices read the Haddock comments from the compiler. See 'deriveDescribable'.
 module Data.Shroom.Class.TH (
   deriveDescribable,
   deriveDescribableWithOptions,
+  deriveJSONAndDescribable,
   deriveDescribableExp,
   deriveDescribableExpWithOptions,
 ) where
 
 -- aeson
 import Data.Aeson (Options (..), defaultOptions)
+import Data.Aeson.TH (deriveJSON)
 
 -- base
 import Data.Kind qualified as Kind
@@ -123,7 +127,9 @@ __Error__: A compile-time error is raised if no Haddock documentation is found.
 
 This describes the type by its Haskell names, as aeson's 'defaultOptions' encode
 it. For a type that is encoded with other 'Options', use
-'deriveDescribableWithOptions'.
+'deriveDescribableWithOptions'. To derive the JSON instances with Template Haskell as
+well, use 'deriveJSONAndDescribable', so that the description and the encoding cannot
+disagree.
 -}
 deriveDescribable ::
   -- | The type to describe, as a quoted name such as @''User@.
@@ -163,8 +169,13 @@ key is still listed by name.
 
 The splice applies the modifiers while the module compiles, so the 'Options'
 value must come from another module, or be written inline in the splice, as for
-aeson's own @deriveJSON@. Pass the same value that encodes the type, for example
-the one given to <https://hackage.haskell.org/package/aeson/docs/Data-Aeson.html#v:genericToJSON genericToJSON>.
+aeson's own @deriveJSON@. Pass the same value that encodes the type.
+
+If the JSON instances are derived with Template Haskell as well, use
+'deriveJSONAndDescribable', which takes the 'Options' once for both. If the type is encoded
+through aeson's generic encoding, pass this function the value given to
+<https://hackage.haskell.org/package/aeson/docs/Data-Aeson.html#v:genericToJSON genericToJSON>
+and to the other generic functions of the type.
 
 Everything else is as for 'deriveDescribable'.
 -}
@@ -264,6 +275,42 @@ getTypeShape name = do
     isTypeKind StarT = True
     isTypeKind (ConT k) = k == ''Kind.Type
     isTypeKind _ = False
+
+{- | Derive the aeson instances of a type and its 'Describable' instance from one
+'Options' value. Use it for a type whose JSON the model reads or writes, so that the
+description and the encoding cannot disagree: the names the description lists are the
+keys and tags the encoding writes.
+
+@
+-- | A letter to a recipient.
+data Letter = Letter
+  { letterTo :: Text
+  -- ^ Who receives the letter.
+  , letterBody :: Text
+  -- ^ What the letter says.
+  }
+
+\$(deriveJSONAndDescribable letterOptions ''Letter)
+@
+
+This generates the instances of aeson's
+<https://hackage.haskell.org/package/aeson/docs/Data-Aeson-TH.html#v:deriveJSON deriveJSON>
+for @letterOptions@, and the 'Describable' instance of 'deriveDescribableWithOptions' for the same
+value. Both read the 'Options' while the module compiles, so the value must come from
+another module, or be written inline in the splice. Every field type needs a
+'Describable' instance, as for 'deriveDescribable'.
+
+If the type is encoded through aeson's generic encoding instead, use
+'deriveDescribableWithOptions' with the 'Options' value the encoding is given.
+-}
+deriveJSONAndDescribable ::
+  -- | The aeson options the type is encoded with, and described by.
+  Options ->
+  -- | The type to derive the instances of, as a quoted name such as @''Letter@.
+  Name ->
+  Q [Dec]
+deriveJSONAndDescribable opts name =
+  (<>) <$> deriveJSON opts name <*> deriveDescribableWithOptions opts name
 
 {- | Produce the 'describeType' method body for a type, using its Haddock
 documentation comment.  Use this inside a manually written
