@@ -147,7 +147,7 @@ data Letter = Letter
   { letterTo :: Text
   -- ^ Who receives the letter.
   , letterBody :: Text
-  -- ^ What the letter says.
+  -- ^ The text of the letter.
   }
 
 \$(deriveDescribableWithOptions letterOptions ''Letter)
@@ -287,7 +287,7 @@ data Letter = Letter
   { letterTo :: Text
   -- ^ Who receives the letter.
   , letterBody :: Text
-  -- ^ What the letter says.
+  -- ^ The text of the letter.
   }
 
 \$(deriveJSONAndDescribable letterOptions ''Letter)

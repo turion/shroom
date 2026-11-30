@@ -2,6 +2,10 @@
 
 ## 0.1.1.0 -- unreleased
 
+* The new splices `deriveDescribableWithOptions`, `deriveDescribableExpWithOptions` and
+  `deriveJSONAndDescribable` come through `Data.Shroom.Class.TH`, which shroom re-exports.
+* The repair message of a broken structural property marks constructor and field names as Haskell
+  names, for example `Haskell field lastName: …`. See the changelog of shroom-class for the details.
 * The bounds admit aeson 2.3, containers 0.8 and time 1.16.
 * aeson 2.2.5.1 is the lowest admitted version, since older ones are open to a denial of service
   through JSON numbers with huge negative exponents, [HSEC-2026-0007](https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html).

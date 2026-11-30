@@ -3,7 +3,7 @@ Produce a value of the following type:
 A mailing, encoded with snake case keys and tags.
 - post_letter (Haskell constructor PostLetter): A letter to a recipient.
   - mail_to (Haskell field mailTo): Who receives the letter.
-  - mail_body (Haskell field mailBody): What the letter says.
+  - mail_body (Haskell field mailBody): The text of the letter.
   - sealed: Whether the letter is sealed.
 - post_parcel (Haskell constructor PostParcel): A parcel, weighed on the counter.
   - field 1: The weight in grams.

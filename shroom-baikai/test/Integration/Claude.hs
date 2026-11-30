@@ -103,7 +103,7 @@ data Letter = Letter
   { letterTo :: Name
   -- ^ Who receives the letter.
   , letterBody :: Text
-  -- ^ What the letter says.
+  -- ^ The text of the letter.
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema, SOP.Generic, SOP.HasDatatypeInfo)

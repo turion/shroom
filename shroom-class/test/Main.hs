@@ -359,7 +359,7 @@ data Folder = Folder
   { folderName :: Text
   -- ^ The name of the folder.
   , folderFiles :: [File]
-  -- ^ What is in the folder.
+  -- ^ The files and folders held in the folder.
   }
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass (ToJSON, ToSchema)
@@ -525,7 +525,7 @@ data Mailing
       { mailTo :: Text
       -- ^ Who receives the letter.
       , mailBody :: Text
-      -- ^ What the letter says.
+      -- ^ The text of the letter.
       , sealed :: Bool
       -- ^ Whether the letter is sealed.
       }

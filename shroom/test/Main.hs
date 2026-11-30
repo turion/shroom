@@ -343,7 +343,7 @@ data Treat
   = -- | A cake, in a given flavour.
     Cake
       { cakeFlavour :: Text
-      -- ^ What the cake tastes of.
+      -- ^ The flavour of the cake.
       }
   | -- | A biscuit, with a kind and a count.
     Biscuit Text Int
@@ -387,7 +387,7 @@ instance Promptable Outer
 -- | A chain of links, each holding the next: a recursive type promoted through 'Generically'.
 data Chain = Chain
   { chainInner :: Inner
-  -- ^ What this link holds.
+  -- ^ The contents of this link.
   , chainNext :: Maybe Chain
   -- ^ The next link, if any.
   }

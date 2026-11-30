@@ -648,10 +648,9 @@ holdsField Nil p = case p of {}
 
 {- | Describe a structural property: the field's own 'describeProperties',
 prefixed with where it lives. This is the message a model gets when its
-response breaks a structural property, and it gives each constructor and field
-name as the Haskell name, marked as such. The model matches the Haskell names
-to the keys and tags of the JSON through the description of the type, which
-gives the Haskell name beside any JSON name that differs from it.
+response breaks a structural property. It names each constructor and field by
+its Haskell name, marked as such. The description of the type links those names
+to the keys and tags of the JSON.
 
 * A record field is named @Haskell field lastName: …@, a positional one by its
   position and constructor, @Field 2 of Haskell constructor Pair: …@.
