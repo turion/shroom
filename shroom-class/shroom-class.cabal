@@ -40,14 +40,14 @@ common opts
     -Winvalid-haddock
 
   build-depends:
-    aeson ^>=2.2,
+    aeson >=2.2 && <2.4,
     base >=4.20 && <4.22,
-    containers >=0.6 && <0.8,
+    containers >=0.6 && <0.9,
     generics-sop ^>=0.5.1,
     openapi3 ^>=3.2,
     template-haskell >=2.22 && <2.25,
     text >=2.1.2 && <2.2,
-    time ^>=1.14,
+    time >=1.14 && <1.17,
     universe-base ^>=1.1,
 
   default-extensions:
