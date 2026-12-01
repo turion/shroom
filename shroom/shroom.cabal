@@ -69,7 +69,7 @@ common opts
     -Winvalid-haddock
 
   build-depends:
-    aeson >=2.2 && <2.4,
+    aeson >=2.2.5.1 && <2.4,
     base >=4.20 && <4.22,
     bytestring ^>=0.12,
     containers >=0.6 && <0.9,
