@@ -4,10 +4,10 @@
 Module      : Data.Shroom.Class.TH
 Description : Derive Describable instances from Haddock comments with Template Haskell.
 
-Most types a user hands to a model need a 'Describable' instance, and this
-module is where most of them get it. Write the type with a Haddock comment on
-it and on its fields, add one splice, and the description the model reads comes
-from those comments, with no instance to write by hand.
+Every type a user hands to a model needs a 'Describable' instance. Here most
+users get it from one splice, with no instance to write by hand. Write a Haddock
+comment on the type, on its constructors and on its fields. The splice reads
+those comments. They become the description the model sees.
 
 'deriveDescribable' generates a complete 'Describable' instance for a type that
 is encoded with aeson's default options. 'deriveDescribableExp' generates the
