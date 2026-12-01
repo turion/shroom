@@ -4,13 +4,19 @@
 Module      : Data.Shroom.Class.TH
 Description : Derive Describable instances from Haddock comments with Template Haskell.
 
-'deriveDescribable' generates a complete 'Describable' instance for a type from its
-Haddock comments and its fields. 'deriveDescribableExp' generates the
-'describeType' body alone, for a hand-written instance. For a type that is
-encoded with its own aeson 'Options', 'deriveDescribableWithOptions' and
-'deriveDescribableExpWithOptions' describe it by the names the model writes, and
-'deriveJSONAndDescribable' derives the JSON instances and the description from the same
-'Options'.
+Most types a user hands to a model need a 'Describable' instance, and this
+module is where most of them get it. Write the type with a Haddock comment on
+it and on its fields, add one splice, and the description the model reads comes
+from those comments, with no instance to write by hand.
+
+'deriveDescribable' generates a complete 'Describable' instance for a type that
+is encoded with aeson's default options. 'deriveDescribableExp' generates the
+'describeType' body alone, for a hand-written instance.
+
+For a type that is encoded with its own aeson 'Options',
+'deriveDescribableWithOptions' and 'deriveDescribableExpWithOptions' describe it
+by the names the model writes. 'deriveJSONAndDescribable' derives the JSON
+instances and the description from the same 'Options'.
 
 The type's own module must be compiled with the @-haddock@ GHC flag, because the
 splices read the Haddock comments from the compiler. See 'deriveDescribable'.
