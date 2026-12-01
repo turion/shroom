@@ -60,8 +60,10 @@
                   # straight from Hackage. callHackageDirect fetches with fetchzip, so
                   # every sha256 here is the *unpacked* source hash, as produced by
                   # `nix store prefetch-file --unpack`.
-                  claude = fromHackage "claude" "1.5.0"
-                    "sha256-Jng3pCOl9d9XqXbHomBJNiXDMViKZYymj9AKTWwHhvY=";
+                  # claude 1.5.0 declares `http-client-tls >=0.3 && <0.4`, and nixpkgs is on
+                  # http-client-tls 0.4. claude compiles clean against it, so relax the bound.
+                  claude = doJailbreak (fromHackage "claude" "1.5.0"
+                    "sha256-Jng3pCOl9d9XqXbHomBJNiXDMViKZYymj9AKTWwHhvY=");
                   baikai-claude = fromHackage "baikai-claude" "0.7.1.1"
                     "sha256-ZKqRqMd67GmhbpNts4/qbE0pPy3kdy6Z5pKy0JQC3fw=";
                   baikai-effectful = fromHackage "baikai-effectful" "0.4.0.3"
