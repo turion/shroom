@@ -343,7 +343,7 @@ data Treat
   = -- | A cake, in a given flavour.
     Cake
       { cakeFlavour :: Text
-      -- ^ What the cake tastes of.
+      -- ^ The flavour of the cake.
       }
   | -- | A biscuit, with a kind and a count.
     Biscuit Text Int
@@ -387,7 +387,7 @@ instance Promptable Outer
 -- | A chain of links, each holding the next: a recursive type promoted through 'Generically'.
 data Chain = Chain
   { chainInner :: Inner
-  -- ^ What this link holds.
+  -- ^ The contents of this link.
   , chainNext :: Maybe Chain
   -- ^ The next link, if any.
   }
@@ -508,8 +508,8 @@ main =
           , testCase "a bare instance describes the properties of its fields (Guest)" $ do
               let d = description (Proxy @Guest)
               assertContains "The following properties MUST hold in your response:" d
-              assertContains "- Field guestUser: The email address is not empty." d
-              assertContains "- Field guestUser: The email address must contain an '@' character." d
+              assertContains "- Haskell field guestUser: The email address is not empty." d
+              assertContains "- Haskell field guestUser: The email address must contain an '@' character." d
           ]
       , testGroup
           "structured-output schema (Control.Monad.Prompt.Schema.schemaWithDefs, via toolDefsRaw)"
@@ -1141,7 +1141,7 @@ main =
                   length seen @?= 2
                   assertNotContains "Violated properties" (seen !! 0)
                   assertContains "Violated properties:" (seen !! 1)
-                  assertContains "- Field guestUser: The email address is not empty." (seen !! 1)
+                  assertContains "- Haskell field guestUser: The email address is not empty." (seen !! 1)
               , testCase "the class method prompts a bare Text and a [Int]" $ do
                   textResponses <- newIORef ["\"hello\""]
                   textSeen <- newIORef ([] :: [Text])

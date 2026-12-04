@@ -647,13 +647,16 @@ holdsField (_ :* vs) (S ps) = holdsField vs ps
 holdsField Nil p = case p of {}
 
 {- | Describe a structural property: the field's own 'describeProperties',
-prefixed with where it lives.
+prefixed with where it lives. This is the message a model gets when its
+response breaks a structural property. It names each constructor and field by
+its Haskell name, marked as such. The description of the type links those names
+to the keys and tags of the JSON.
 
-* A record field is named @Field lastName: …@, a positional one by its
-  position and constructor, @Field 2 of Pair: …@.
+* A record field is named @Haskell field lastName: …@, a positional one by its
+  position and constructor, @Field 2 of Haskell constructor Pair: …@.
 * For a type with several constructors, the constructor is named as well:
-  @Constructor FruitApple, field kernels: …@ or
-  @Constructor FruitBanana, field 1: …@.
+  @Haskell constructor FruitApple, Haskell field kernels: …@ or
+  @Haskell constructor FruitBanana, field 1: …@.
 
 'Nothing' exactly when the field's own description of the property is.
 -}
@@ -668,11 +671,11 @@ describeConstructor multi (c :* _) (Z ps) = describeField prefix 0 ps
     conName = T.pack (constructorName c)
     prefix i = case fieldNameAt i c of
       Just name
-        | multi -> "Constructor " <> conName <> ", field " <> name
-        | otherwise -> "Field " <> name
+        | multi -> "Haskell constructor " <> conName <> ", Haskell field " <> name
+        | otherwise -> "Haskell field " <> name
       Nothing
-        | multi -> "Constructor " <> conName <> ", field " <> T.pack (show (i + 1))
-        | otherwise -> "Field " <> T.pack (show (i + 1)) <> " of " <> conName
+        | multi -> "Haskell constructor " <> conName <> ", field " <> T.pack (show (i + 1))
+        | otherwise -> "Field " <> T.pack (show (i + 1)) <> " of Haskell constructor " <> conName
 describeConstructor multi (_ :* cs) (S ps) = describeConstructor multi cs ps
 describeConstructor _ Nil p = case p of {}
 
@@ -767,7 +770,9 @@ description p =
 For each line @- fieldName: doc@ in the description, look up @fieldName@ in the
 @properties@ map of the schema and insert the JSON type in parentheses:
 @- fieldName (string): doc@. Lines that do not match the pattern or lack a
-known type are left unchanged.
+known type are left unchanged. A field that is listed by its JSON name with its Haskell
+name after it, as @- letter_to (Haskell field letterTo): doc@, is looked up by the JSON name,
+and the type goes between the two: @- letter_to (string) (Haskell field letterTo): doc@.
 -}
 annotateFieldTypes ::
   -- | The OpenAPI schema of the type.
@@ -802,9 +807,10 @@ annotateFieldTypes schema = T.unlines . fmap annotateLine . T.lines
     annotateLine line = case T.stripPrefix "- " line of
       Nothing -> line
       Just rest ->
-        let (fieldName, afterColon) = T.breakOn ":" rest
-            trimmed = T.strip fieldName
+        let (label, afterColon) = T.breakOn ":" rest
+            -- A renamed field is labelled "name (Haskell field hsName)", and is looked up by its name.
+            (trimmed, haskellMark) = T.breakOn " (Haskell " (T.strip label)
             t = fieldType trimmed
          in if T.null t || T.null afterColon
               then line
-              else "- " <> trimmed <> " (" <> t <> ")" <> afterColon
+              else "- " <> trimmed <> " (" <> t <> ")" <> haskellMark <> afterColon

@@ -1,0 +1,7 @@
+
+Produce a value of the following type:
+An envelope with a sender and a date of sending, encoded with snake case keys.
+- envelope_sender (string) (Haskell field envelopeSender): Who sends the envelope.
+- envelope_send_date (string) (Haskell field envelopeSendDate): The day the envelope is sent.
+- stamps (integer): How many stamps it carries.
+
