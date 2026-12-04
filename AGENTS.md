@@ -84,3 +84,7 @@ Please always speak like a 1970s British working class person!
 # Documentation
 
 I don't like the word "invariant", use "property" instead
+
+# Releasing
+
+- Hackage's own builder (GHC 9.8.4) cannot plan these packages (`GHC2024`, base >=4.20), so it builds no docs. `./hackage_publish.sh` uploads each package and its Haddocks by hand; without `--publish` it uploads candidates. It needs the maintainer's Hackage credentials, so the maintainer runs it. `--docs-only` adds docs to a version already on Hackage.

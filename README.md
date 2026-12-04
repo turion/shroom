@@ -423,9 +423,26 @@ packages:
 A `cabal.project` that lists `shroom`'s packages by path, or a `source-repository-package` with
 `subdir:`, must list `shroom-class` too.
 
+## Who maintains it
+
+shroom is maintained by a person, Manuel Bärenz ([turion](https://github.com/turion)), who
+reviews every change before it lands. Much of the code is written with AI coding agents under that
+review, and each commit names the agent that assisted.
+
+Every change passes CI before it is merged:
+
+- unit tests of the program layer and of each backend's request and reply handling, run offline;
+- golden tests of the descriptions the model reads.
+
+An integration suite against a small model on a self-hosted Ollama server runs on every push to
+main, every week, and on a pull request when it is asked for. The one against the real Claude API
+runs by hand before every release, since CI holds no API key.
+
+Bugs and wishes are welcome as [issues](https://github.com/turion/shroom/issues).
+
 ## Disclaimer
 
 No mushrooms were harmed in the making of this library. Any resemblance to
 actual hallucinogens, purely coincidental. Side effects may include
 well-typed outputs, reduced prompt engineering anxiety, and an inexplicable
-fondness for operational monads.
+fondness for effect systems.
