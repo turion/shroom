@@ -90,48 +90,6 @@ jobs:
       - name: Cabal test
         run: cabal test all --enable-tests --test-show-details=Always -f-anthropic -f-ollama
 
-  build-newest:
-    # The other jobs resolve the versions GHC ships or nixpkgs has, and shroom-baikai holds
-    # aeson and time back. This one builds shroom-class and shroom against the newest
-    # versions their upper bounds admit, as cabal.project.newest fixes them.
-    name: Newest dependencies the bounds admit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: haskell-actions/setup@v2
-        id: setup
-        with:
-          ghc-version: "9.12"
-      - name: Configure the build
-        run: |
-          cabal configure --project-file=cabal.project.newest --enable-tests --enable-benchmarks --disable-documentation
-          cabal build all --project-file=cabal.project.newest --dry-run
-        # The last step generates dist-newstyle/cache/plan.json for the cache key.
-      - name: Show the resolved versions
-        run: jq -r '."install-plan"[] | select(.["pkg-name"] | IN("aeson", "containers", "time")) | .["pkg-name"] + " " + .["pkg-version"]' dist-newstyle/cache/plan.json | sort -u
-      - name: Restore cached dependencies
-        uses: actions/cache/restore@v6
-        id: cache
-        env:
-          key: ${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}-newest
-        with:
-          path: ${{ steps.setup.outputs.cabal-store }}
-          key: ${{ env.key }}-plan-${{ hashFiles('**/plan.json') }}
-          restore-keys: ${{ env.key }}-
-      - name: Install dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build all --project-file=cabal.project.newest --only-dependencies
-      - name: Save cached dependencies
-        uses: actions/cache/save@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: ${{ steps.setup.outputs.cabal-store }}
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: Cabal build packages
-        run: cabal build all --project-file=cabal.project.newest
-      - name: Cabal test
-        run: cabal test all --project-file=cabal.project.newest --test-show-details=Always
-
   haddock:
     name: Haddock documentation
     runs-on: ubuntu-latest
@@ -218,18 +176,11 @@ jobs:
       - name: cabal outdated
         # Checks every package and fails at the end if any has an outdated bound. `base` comes
         # with GHC, so its bound follows the GHC versions the flake and `tested-with` support.
-        # shroom-baikai depends on baikai-openai, which pins `aeson ^>=2.2` and `time ^>=1.14`,
-        # so shroom-baikai keeps those bounds until baikai-openai widens its own.
         run: |
           status=0
           for package in shroom-class shroom shroom-baikai
           do
-            ignore=base
-            if [ "$package" = shroom-baikai ]
-            then
-              ignore=base,aeson,time
-            fi
-            (cd "$package" && cabal outdated --exit-code --ignore="$ignore") || status=1
+            (cd "$package" && cabal outdated --exit-code --ignore=base) || status=1
           done
           exit "$status"
 
@@ -348,7 +299,6 @@ jobs:
     name: Successfully build and test on all systems
     needs:
       - build-cabal
-      - build-newest
       - build-flake
     runs-on:
       - ubuntu-latest
