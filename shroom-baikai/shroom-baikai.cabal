@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: shroom-baikai
-version: 0.1.0.0
+version: 0.1.1.0
 synopsis: The baikai transport adapter for shroom
 description:
   shroom-baikai implements the
@@ -71,7 +71,7 @@ common opts
     baikai-openai >=0.7.0 && <0.8,
     base >=4.20 && <4.22,
     effectful ^>=2.7,
-    shroom ^>=0.1,
+    shroom ^>=0.1.1,
     text >=2.1.2 && <2.2,
     vector ^>=0.13,
 

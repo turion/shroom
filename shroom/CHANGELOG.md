@@ -1,6 +1,6 @@
 # Revision history for shroom
 
-## 0.1.1.0 -- unreleased
+## 0.1.1.0 -- 2026-12-04
 
 * The new splices `deriveDescribableWithOptions`, `deriveDescribableExpWithOptions` and
   `deriveJSONAndDescribable` come through `Data.Shroom.Class.TH`, which shroom re-exports.
