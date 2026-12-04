@@ -27,7 +27,8 @@ data Recipe = Recipe
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''Recipe)
 
-instance 'Surveyable' Recipe
+instance 'Surveyable' Recipe where
+  type 'Property' Recipe = 'Structural' Recipe
 
 instance 'Promptable' Recipe
 @
@@ -45,8 +46,8 @@ It does not choose a prompting strategy, which <#partByPart Prompting part by pa
   superclasses of 'Promptable'.
 * <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:Generic SOP.Generic> and
   <https://hackage.haskell.org/package/generics-sop/docs/Generics-SOP.html#t:HasDatatypeInfo SOP.HasDatatypeInfo>
-  serve the default of 'Surveyable',
-  which checks the properties of every field of the record.
+  serve @type Property Recipe = 'Structural' Recipe@ in the 'Surveyable'
+  instance, which checks the properties of every field of the record.
 
 == Prompting part by part #partByPart#
 
@@ -73,7 +74,8 @@ newtype City = City 'Text'
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''City)
 
-instance 'Surveyable' City
+instance 'Surveyable' City where
+  type 'Property' City = 'Structural' City
 
 -- A leaf takes a single request.
 instance 'Promptable' City
@@ -90,7 +92,8 @@ data Musician = Musician
 
 \$('Data.Shroom.Class.TH.deriveDescribable' ''Musician)
 
-instance 'Surveyable' Musician
+instance 'Surveyable' Musician where
+  type 'Property' Musician = 'Structural' Musician
 
 deriving via t'Generically' Musician instance 'Promptable' Musician
 @
@@ -133,7 +136,7 @@ never run it.
 inside one snapshot of the context:
 
 1. The model is told it is about to build a value of @a@, described by
-   'description'. A type with several constructors is then asked for a
+   'Data.Shroom.Class.Surveyable.description'. A type with several constructors is then asked for a
    t'ConstructorChoice', an enum of the constructor names. A type whose only
    constructor has no fields skips this step.
 2. For each field in order, a message names the field (a record's field name,
@@ -165,9 +168,10 @@ the records and sums whose parts must cohere.
 === The limits of the strategy
 
 A field of a container type is prompted whole, in one
-request for the container, and the properties of its elements are neither checked
-nor told to the model, as for any container field (see "Data.Shroom.Class").
-A recursive type needs the opt-out that "Data.Shroom.Class" describes. Anthropic's
+request for the container. The container still has the properties of its
+elements: the model is told them with a label, and every element is checked
+(see "Data.Shroom.Class"). A recursive type needs the opt-out that
+"Data.Shroom.Class" describes, also when it recurses through a container. Anthropic's
 structured outputs do not support recursive schemas, so such a type fails against
 Claude even with it.
 
@@ -234,7 +238,7 @@ properties and examples that the prompt is built from. 'ToSchema' supplies the
 schema that the model's answer must follow, and 'FromJSON' parses the answer.
 
 Most types need nothing more, and an empty instance is enough. The request
-sends the type's 'description' to the 'Prompt' effect with
+sends the type's 'Data.Shroom.Class.Surveyable.description' to the 'Prompt' effect with
 'Control.Monad.Prompt.Effect.promptSingle', and checks the answer against the
 type's properties:
 
@@ -300,17 +304,17 @@ instance Promptable UTCTime
 -- | Default prompt.
 instance Promptable Day
 
--- | Default prompt, for a list of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable [a]
+-- | Default prompt, for a list of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable [a]
 
--- | Default prompt, for a non-empty list of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable (NonEmpty a)
+-- | Default prompt, for a non-empty list of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable (NonEmpty a)
 
--- | Default prompt, for a set of values described by @a@.
-instance (Describable a, ToSchema a, FromJSON a, Ord a) => Promptable (Set a)
+-- | Default prompt, for a set of values described by @a@. The properties of @a@ are told to the model and checked on every element.
+instance (Surveyable a, ToSchema a, FromJSON a, Ord a) => Promptable (Set a)
 
--- | Default prompt, for an optional value described by @a@.
-instance (Describable a, ToSchema a, FromJSON a) => Promptable (Maybe a)
+-- | Default prompt, for an optional value described by @a@. The properties of @a@ are told to the model and checked on the value, if there is one.
+instance (Surveyable a, ToSchema a, FromJSON a) => Promptable (Maybe a)
 
 -- * The constructor choice
 

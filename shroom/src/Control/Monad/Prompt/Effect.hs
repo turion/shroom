@@ -12,6 +12,13 @@ In ordinary code, request a value with 'Control.Monad.Prompt.Promptable.prompt',
 which follows the type's t'Control.Monad.Prompt.Promptable.Promptable' strategy.
 'promptSingle' is the single request that method defaults to, 'promptTools' offers
 the model tools to call, and 'improve' asks it to correct a value.
+
+'promptSingleChecked', 'promptToolsChecked' and 'improveChecked' are the same
+requests with properties of the call's own, which the model is told and the
+reply is checked against together with the type's own. They skip the type's
+strategy like 'promptSingle', so a function generic over
+t'Control.Monad.Prompt.Promptable.Promptable' must not switch from
+'Control.Monad.Prompt.Promptable.prompt' to 'promptSingleChecked'.
 -}
 module Control.Monad.Prompt.Effect (
   -- * Requesting values
@@ -20,6 +27,12 @@ module Control.Monad.Prompt.Effect (
   promptSingleWith,
   promptTools,
   improve,
+
+  -- * Requesting values with properties of the call
+  promptSingleChecked,
+  promptToolsChecked,
+  improveChecked,
+  PropertyCheck (..),
 
   -- * Running a program
   runPromptResultEff,
@@ -46,6 +59,7 @@ module Control.Monad.Prompt.Effect (
 import Control.Monad.IO.Class (liftIO)
 import Data.Functor ((<&>))
 import Data.Kind (Type)
+import Data.Maybe (catMaybes, isNothing)
 import Data.Proxy (Proxy (..))
 
 -- text
@@ -57,9 +71,6 @@ import Data.Aeson (FromJSON (..), Value, eitherDecodeStrictText, object, withObj
 
 -- openapi3
 import Data.OpenApi (ToSchema)
-
--- universe-base
-import Data.Universe.Class (universe)
 
 -- effectful
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, IOE, runEff, (:>))
@@ -80,7 +91,7 @@ import Control.Monad.Prompt.Backend (
  )
 import Control.Monad.Prompt.Schema (ToolDef, ToolDispatcher, encodeJson, schemaWithDefs)
 import Control.Monad.Prompt.Tool (ToolBinding (..), dispatchBindings)
-import Data.Shroom.Class (Surveyable, describeProperties, description, propertyHolds)
+import Data.Shroom.Class (PropertyCheck (..), Surveyable, description, propertyLines, typeProperties)
 
 -- * The Prompt effect
 
@@ -106,17 +117,18 @@ refinedUser = do
 @
 -}
 data Prompt (m :: Type -> Type) (result :: Type) where
-  RequestPrompt :: (Surveyable a, ToSchema a, FromJSON a) => Prompt m a
+  RequestPrompt :: (Surveyable a, ToSchema a, FromJSON a) => [PropertyCheck a] -> Prompt m a
   RequestPromptTools ::
     (Surveyable a, ToSchema a, FromJSON a) =>
+    [PropertyCheck a] ->
     [ToolBinding m] ->
     Prompt m a
-  RequestImprove :: (Surveyable a, ToSchema a, FromJSON a) => a -> Prompt m (Maybe a)
+  RequestImprove :: (Surveyable a, ToSchema a, FromJSON a) => [PropertyCheck a] -> a -> Prompt m (Maybe a)
 
 type instance DispatchOf Prompt = Dynamic
 
 {- | Request a value of type @a@ in a single request, one call to the backend for
-the whole value: the prompt text is the type's 'description' and the schema its
+the whole value: the prompt text is the type's 'Data.Shroom.Class.Surveyable.description' and the schema its
 'ToSchema'. The reply joins the context as an 'AssistantMessage'.
 
 Note that this skips the type's t'Control.Monad.Prompt.Promptable.Promptable'
@@ -125,7 +137,31 @@ strategy, such as a @deriving via Generically@. It is the default of
 usual choice; call 'promptSingle' directly inside a strategy itself.
 -}
 promptSingle :: forall a es. (Prompt :> es, Surveyable a, ToSchema a, FromJSON a) => Eff es a
-promptSingle = send RequestPrompt
+promptSingle = promptSingleChecked []
+
+{- | Like 'promptSingle', with properties of this call's own that the reply
+must satisfy besides the type's own ('Data.Shroom.Class.typeProperties').
+Use it for a property that depends on the request, such as an identifier that
+must be one of those the program sent.
+
+The type description is the one 'promptSingle' sends, the same on every call.
+The model is told the described properties of the call in a message of their
+own after the context, for this request only. The context left behind is the
+one before the request plus the reply. A property without a description is
+not told but still checked. A reply that breaks a property of the call gets a
+repair turn from the same 'maxRetries' budget as one that breaks a property of
+the type.
+
+Like 'promptSingle', it skips the type's
+t'Control.Monad.Prompt.Promptable.Promptable' strategy.
+-}
+promptSingleChecked ::
+  forall a es.
+  (Prompt :> es, Surveyable a, ToSchema a, FromJSON a) =>
+  -- | The properties of this call, checked besides the type's own.
+  [PropertyCheck a] ->
+  Eff es a
+promptSingleChecked = send . RequestPrompt
 
 {- | Like 'promptSingle', with an extra piece of context scoped to this request.
 The strategy-aware counterpart is 'withContext' around 'Control.Monad.Prompt.Promptable.prompt'.
@@ -151,7 +187,21 @@ promptTools ::
   -}
   [ToolBinding (Eff es)] ->
   Eff es a
-promptTools bindings = send (RequestPromptTools bindings)
+promptTools = promptToolsChecked []
+
+{- | Like 'promptTools', with properties of this call's own, told to the model
+and checked as 'promptSingleChecked' does. They are checked on the final reply
+only, not on the arguments of a tool call.
+-}
+promptToolsChecked ::
+  forall a es.
+  (Prompt :> es, Surveyable a, ToSchema a, FromJSON a) =>
+  -- | The properties of this call, checked besides the type's own.
+  [PropertyCheck a] ->
+  -- | The tools the model may call, as for 'promptTools'.
+  [ToolBinding (Eff es)] ->
+  Eff es a
+promptToolsChecked extra bindings = send $ RequestPromptTools extra bindings
 
 {- | Ask the model to improve a value it (or anyone) has already produced:
 'Nothing' means the given value is a good value of its type and the model is
@@ -162,7 +212,9 @@ As for 'promptSingle', the reply is appended to the context as an 'AssistantMess
 
 The reply goes through the same retry path as any request. An @improved@ value
 that fails to parse or violates a property is re-prompted; so is a @fine@
-verdict when the value passed in violates a property. So 'Nothing' always means
+verdict when the value passed in violates a property. A violated property without
+a description (see 'Data.Shroom.Class.describeProperties') counts as much as any
+other. So 'Nothing' always means
 that the original value satisfies every t'Data.Shroom.Class.Property' of @a@.
 Only the properties 'Surveyable' checks in code are enforced, not informal ones
 that only the model can judge.
@@ -177,7 +229,23 @@ improve ::
   -- | The value to improve. The model is shown it for this request only.
   a ->
   Eff es (Maybe a)
-improve = send . RequestImprove
+improve = improveChecked []
+
+{- | Like 'improve', with properties of this call's own. A @fine@ verdict about
+a value that breaks one, and an @improved@ value that breaks one, both get a
+repair turn from the same 'maxRetries' budget as for the type's own
+properties. The model is told the properties as 'promptSingleChecked' does,
+and the type description is unchanged.
+-}
+improveChecked ::
+  forall a es.
+  (Prompt :> es, Surveyable a, ToSchema a, FromJSON a) =>
+  -- | The properties of this call, checked besides the type's own.
+  [PropertyCheck a] ->
+  -- | The value to improve, as for 'improve'.
+  a ->
+  Eff es (Maybe a)
+improveChecked extra = send . RequestImprove extra
 
 {- | The reply to an 'improve' request: the model's verdict on the value shown.
 Internal; the wire form is one object, see 'improveSchema'.
@@ -225,14 +293,30 @@ improveSchema prx =
     , "additionalProperties" .= False
     ]
 
--- | The descriptions of the properties of @a@ that a value does not satisfy.
-violatedProperties :: forall a. (Surveyable a) => a -> [Text]
-violatedProperties v =
-  [ desc
-  | p <- universe
-  , not (propertyHolds v p)
-  , Just desc <- [describeProperties (Proxy @a) p]
-  ]
+-- | The line that stands for every failed property without a description.
+undescribedViolation :: Text
+undescribedViolation = "A property without a description was violated."
+
+{- | The message that tells the model the properties of one call, if one of
+them has a description: sent after the context, for that request only. The
+wording reads right wherever a backend puts the type description.
+-}
+callPropertiesMessage :: [PropertyCheck a] -> [ContextItem]
+callPropertiesMessage extra = case propertyLines extra of
+  [] -> []
+  ls ->
+    [ UserMessage $
+        T.intercalate "\n" $
+          "For this request, the following properties MUST hold in addition to those in the type description:" : ls
+    ]
+
+-- | The checks in the list that a value fails, described or not.
+failedChecks :: [PropertyCheck a] -> a -> [PropertyCheck a]
+failedChecks checks v = [c | c <- checks, not (c.holds v)]
+
+-- | The description of each failed check, if it has one, for the retry loop.
+failedDescriptions :: [PropertyCheck a] -> a -> [Maybe Text]
+failedDescriptions checks v = fmap (\c -> c.description) (failedChecks checks v)
 
 {- | Run two programs concurrently via "Effectful.Concurrent.Async", returning
 both results. Parallelism is an explicit call here, rather than hiding
@@ -347,16 +431,17 @@ runPrompt ::
   Eff es a
 runPrompt backend promptCfg = interpret $ \env (request :: Prompt (Eff localEs) b) -> case request of
   -- No tools for 'RequestPrompt'.
-  RequestPrompt -> let (toolDefs, dispatch, maxSteps) = noTools in runRequest toolDefs dispatch maxSteps
+  RequestPrompt extra -> let (toolDefs, dispatch, maxSteps) = noTools in runRequest extra toolDefs dispatch maxSteps
   -- 'RequestPromptTools': build the dispatcher out of the bindings by
   -- unlifting each binding's call — which runs in the request's own local
   -- effect stack ('localEs') — into this interpreter's 'es'.
-  RequestPromptTools bindings ->
+  RequestPromptTools extra bindings ->
     runRequest
+      extra
       (fmap toolBindingDef bindings)
       (\name v -> localSeqUnlift env (\unlift -> unlift (dispatchBindings bindings name v)))
       (maxToolSteps promptCfg)
-  RequestImprove original -> runImprove original
+  RequestImprove extra original -> runImprove extra original
   where
     -- The tool setup of a single request: no tool definitions, a dispatcher
     -- that refuses every call, and zero tool steps. Shared by 'RequestPrompt'
@@ -372,9 +457,10 @@ runPrompt backend promptCfg = interpret $ \env (request :: Prompt (Eff localEs) 
     runImprove ::
       forall b.
       (Surveyable b, ToSchema b, FromJSON b) =>
+      [PropertyCheck b] ->
       b ->
       Eff es (Maybe b)
-    runImprove original = do
+    runImprove extra original = do
       ctx <- get
       let prx = Proxy @b
           shown = encodeJson original
@@ -389,30 +475,35 @@ runPrompt backend promptCfg = interpret $ \env (request :: Prompt (Eff localEs) 
             description prx
               <> "\nAnswer with a single JSON object: {\"verdict\": \"fine\", \"value\": <the given value, unchanged>} for a good value as it stands, "
               <> "or {\"verdict\": \"improved\", \"value\": <the corrected whole value>}.\n"
-          check VerdictFine = violatedProperties original
-          check (VerdictImproved v) = violatedProperties v
+          checks = typeProperties @b <> extra
+          check VerdictFine = failedDescriptions checks original
+          check (VerdictImproved v) = failedDescriptions checks v
       let (toolDefs, dispatch, maxSteps) = noTools
       (verdict, rawTxt) <-
-        attemptLoop toolDefs dispatch maxSteps (ctx <> [ask]) typeDesc (improveSchema prx) check (maxRetries promptCfg) (maxRetries promptCfg)
+        attemptLoop toolDefs dispatch maxSteps (ctx <> [ask] <> callPropertiesMessage extra) typeDesc (improveSchema prx) check (maxRetries promptCfg) (maxRetries promptCfg)
       put (ctx <> [AssistantMessage rawTxt])
       pure $ case verdict of
         VerdictFine -> Nothing
         VerdictImproved v -> Just v
 
+    -- The properties of the call (@extra@) go to the model in a scoped message
+    -- after the context, which is not kept. The check runs over the properties
+    -- of the type and @extra@ alike.
     runRequest ::
       forall b.
       (Surveyable b, ToSchema b, FromJSON b) =>
+      [PropertyCheck b] ->
       [ToolDef] ->
       ToolDispatcher (Eff es) ->
       Maybe Int ->
       Eff es b
-    runRequest toolDefs dispatch maxSteps = do
+    runRequest extra toolDefs dispatch maxSteps = do
       ctx <- get
       let prx = Proxy @b
           typeDesc = description prx
           schema = schemaWithDefs prx
-          checkProps = violatedProperties @b
-      (a, rawTxt) <- attemptLoop toolDefs dispatch maxSteps ctx typeDesc schema checkProps (maxRetries promptCfg) (maxRetries promptCfg)
+          checkProps = failedDescriptions (typeProperties @b <> extra)
+      (a, rawTxt) <- attemptLoop toolDefs dispatch maxSteps (ctx <> callPropertiesMessage extra) typeDesc schema checkProps (maxRetries promptCfg) (maxRetries promptCfg)
       put (ctx <> [AssistantMessage rawTxt])
       pure a
 
@@ -433,7 +524,7 @@ runPrompt backend promptCfg = interpret $ \env (request :: Prompt (Eff localEs) 
       [ContextItem] ->
       Text ->
       Value ->
-      (c -> [Text]) ->
+      (c -> [Maybe Text]) ->
       Int ->
       Int ->
       Eff es (c, Text)
@@ -503,8 +594,11 @@ runPrompt backend promptCfg = interpret $ \env (request :: Prompt (Eff localEs) 
                              ]
                   retry retryCtx typeDesc schema checkProps totalRetries (retriesLeft - 1)
             Right a ->
-              let failDescs = checkProps a
-               in if null failDescs
+              let failed = checkProps a
+                  -- The model is told the failed described properties as they are
+                  -- worded, then one line if any undescribed property failed.
+                  failDescs = catMaybes failed <> [undescribedViolation | any isNothing failed]
+               in if null failed
                     then do
                       logDebug $ "✓ " <> rawTxt
                       pure (a, rawTxt)

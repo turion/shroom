@@ -89,3 +89,10 @@ the Haddocks say what the functions do.
   do not enforce `required`. The root is built by hand, not derived, so that no `oneOf` sits at the root.
 - **`Prompt` is exported abstract on purpose.** Its three constructors (`RequestPrompt`, `RequestPromptTools`,
   `RequestImprove`) are not public API, so they carry no Haddocks of their own; `runPrompt` is the interpreter.
+- **The `…Checked` requests' wire form is not in their Haddocks.** The described properties of the call go in
+  one scoped `UserMessage` after the context (after `improve`'s own question, for `improveChecked`), headed
+  "For this request, the following properties MUST hold in addition to those in the type description:", one
+  `- ` line each, built by `callPropertiesMessage`. No message is sent when none is described. The type
+  description is byte for byte the plain call's, so a backend that caches it sees the same text.
+- **An undescribed property that fails** adds one line to the repair message, "A property without a
+  description was violated." (`undescribedViolation`), after the described ones as worded.

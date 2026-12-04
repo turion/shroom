@@ -24,7 +24,8 @@ data Recipe = Recipe
 
 \$(deriveDescribable ''Recipe)
 
-instance Surveyable Recipe
+instance Surveyable Recipe where
+  type Property Recipe = Structural Recipe
 
 instance Promptable Recipe
 
@@ -52,8 +53,8 @@ Its names come from these modules:
 * 'Control.Monad.Prompt.Effect.context', 'Control.Monad.Prompt.Effect.defaultPromptConfig'
   and 'Control.Monad.Prompt.Effect.runPromptResultEff' from "Control.Monad.Prompt.Effect".
 * t'Control.Monad.Prompt.Promptable' and 'Control.Monad.Prompt.prompt' from "Control.Monad.Prompt".
-* 'Data.Shroom.Class.TH.deriveDescribable' from "Data.Shroom.Class.TH" and
-  t'Data.Shroom.Class.Surveyable' from "Data.Shroom.Class".
+* 'Data.Shroom.Class.TH.deriveDescribable' from "Data.Shroom.Class.TH", and
+  t'Data.Shroom.Class.Surveyable' and t'Data.Shroom.Class.Structural' from "Data.Shroom.Class".
 * t'Data.Text.Text' from "Data.Text" and t'GHC.Generics.Generic' from "GHC.Generics".
 * t'Data.Aeson.ToJSON' and t'Data.Aeson.FromJSON' from "Data.Aeson", and
   t'Data.OpenApi.ToSchema' from "Data.OpenApi".

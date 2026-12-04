@@ -29,7 +29,9 @@ maintainer: programming@manuelbaerenz.de
 -- copyright:
 build-type: Simple
 extra-doc-files: CHANGELOG.md
-extra-source-files: test/golden/*.golden
+extra-source-files:
+  test/golden/*.golden
+
 tested-with:
   ghc ==9.12
 
@@ -58,6 +60,9 @@ library
   import: opts
   exposed-modules:
     Data.Shroom.Class
+    Data.Shroom.Class.Describable
+    Data.Shroom.Class.PropertyCheck
+    Data.Shroom.Class.Surveyable
     Data.Shroom.Class.TH
 
   hs-source-dirs: src

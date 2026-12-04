@@ -57,7 +57,7 @@ import Network.Socket (
 import Data.OpenApi (ToSchema, toSchema)
 
 -- universe-base
-import Data.Universe.Class (Universe)
+import Data.Universe.Class (Finite, Universe)
 
 -- sop-core
 import Data.SOP (NP (..))
@@ -77,13 +77,13 @@ import Effectful.State.Static.Local (State, get)
 
 -- shroom
 import Control.Monad.Prompt.Backend (Backend (..), BackendError (..), BackendReply (..), ContextItem (..), ToolCall (..), ToolDef (..), renderContextItems, schemaWithDefs)
-import Control.Monad.Prompt.Effect (PromptConfig (..), defaultPromptConfig)
+import Control.Monad.Prompt.Effect (PromptConfig (..), PropertyCheck (..), defaultPromptConfig)
 import Control.Monad.Prompt.Effect qualified as Eff
 import Control.Monad.Prompt.Promptable (Promptable)
 import Control.Monad.Prompt.Promptable qualified as Promptable
 import Control.Monad.Prompt.Tool (Tool, ToolHandler (..), Toolable, runTool, toolBinding, toolDefsRaw, toolName)
 import Control.Monad.Prompt.Tool.Web
-import Data.Shroom.Class (Describable (..), Surveyable (..), description, reach)
+import Data.Shroom.Class (Describable (..), Structural, Surveyable (..), description, reach)
 import Data.Shroom.Class.TH (deriveDescribable)
 
 -- test
@@ -227,23 +227,27 @@ newtype Quexnorbs = Quexnorbs {quexnorbs :: [Quexnorb]}
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Zblorf where describeType _ = "A record with two unguessable-name fields."
-instance Surveyable Zblorf
+instance Surveyable Zblorf where
+  type Property Zblorf = Structural Zblorf
 instance Promptable Zblorf
 
 instance Describable Quexnorb where describeType _ = "A record containing another record."
-instance Surveyable Quexnorb
+instance Surveyable Quexnorb where
+  type Property Quexnorb = Structural Quexnorb
 instance Promptable Quexnorb
 
 instance Describable Quexnorbs where describeType _ = "A list of records, each containing another record."
-instance Surveyable Quexnorbs
+instance Surveyable Quexnorbs where
+  type Property Quexnorbs = Structural Quexnorbs
 instance Promptable Quexnorbs
 
 instance Toolable Quexnorbs
 
--- * A bare instance over a field that carries properties
+-- * A 'Structural' instance over a field that carries properties
 
-{- | A guest: a label and a registered user. The bare 'Surveyable' instance below
-surveys the fields, so the 'User''s email properties are properties of the guest.
+{- | A guest: a label and a registered user. Its 'Surveyable' instance states
+@type Property Guest = Structural Guest@, so it surveys the fields and the
+'User''s email properties are properties of the guest.
 -}
 data Guest = Guest
   { guestLabel :: Text
@@ -253,7 +257,8 @@ data Guest = Guest
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Guest where describeType _ = "A guest with a label and a registered user."
-instance Surveyable Guest
+instance Surveyable Guest where
+  type Property Guest = Structural Guest
 instance Promptable Guest
 
 -- * An override that scopes context
@@ -267,7 +272,8 @@ newtype Metric = Metric {metricText :: Text}
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Metric where describeType _ = "A measurement written out in text."
-instance Surveyable Metric
+instance Surveyable Metric where
+  type Property Metric = Structural Metric
 instance Promptable Metric where
   prompt = Eff.withContext "Always prefer metric units." Eff.promptSingle
 
@@ -282,13 +288,14 @@ data Band = Band
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Band where describeType _ = "A band with a name and a head count."
-instance Surveyable Band
+instance Surveyable Band where
+  type Property Band = Structural Band
 deriving via Generically Band instance Promptable Band
 
 -- | A property of a 'Profile' that should hold.
 data ProfileProperty = ProfileEmailNotEmpty
   deriving stock (Bounded, Enum, Eq, Show)
-  deriving anyclass (Universe)
+  deriving anyclass (Universe, Finite)
 
 -- | A profile with a name and an email address, whose email must not be empty.
 data Profile = Profile
@@ -305,6 +312,24 @@ instance Surveyable Profile where
   describeProperties _ ProfileEmailNotEmpty = Just "The email address is not empty."
 deriving via Generically Profile instance Promptable Profile
 
+-- | The property of a 'Voucher' that should hold, which the model is not told about.
+data VoucherProperty = VoucherCodeNotEmpty
+  deriving stock (Bounded, Enum, Eq, Show)
+  deriving anyclass (Universe, Finite)
+
+{- | A voucher with a code, whose code must not be empty. The property has no
+description ('Nothing'), so the model is not told about it, but it is checked.
+-}
+newtype Voucher = Voucher {voucherCode :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
+
+instance Describable Voucher where describeType _ = "A voucher with a code."
+instance Surveyable Voucher where
+  type Property Voucher = VoucherProperty
+  propertyHolds v VoucherCodeNotEmpty = not (T.null (voucherCode v))
+  describeProperties _ VoucherCodeNotEmpty = Nothing
+
 -- | A measurement whose length field has its own scoped 'prompt' (see 'Metric').
 data Measurement = Measurement
   { measurementLength :: Metric
@@ -314,7 +339,8 @@ data Measurement = Measurement
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Measurement where describeType _ = "A measured length with a note."
-instance Surveyable Measurement
+instance Surveyable Measurement where
+  type Property Measurement = Structural Measurement
 deriving via Generically Measurement instance Promptable Measurement
 
 -- | A pair with positional fields.
@@ -323,7 +349,8 @@ data Pair = Pair Text Int
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Pair where describeType _ = "A text and a number."
-instance Surveyable Pair
+instance Surveyable Pair where
+  type Property Pair = Structural Pair
 deriving via Generically Pair instance Promptable Pair
 
 -- | A gig: a band, which is itself prompted field by field, and a venue.
@@ -335,7 +362,8 @@ data Gig = Gig
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Gig where describeType _ = "A gig at a venue."
-instance Surveyable Gig
+instance Surveyable Gig where
+  type Property Gig = Structural Gig
 deriving via Generically Gig instance Promptable Gig
 
 -- | A treat on offer.
@@ -355,7 +383,8 @@ data Treat
 -- The constructors' Haddock comes from the splice, so the description is not written by hand.
 $(deriveDescribable ''Treat)
 
-instance Surveyable Treat
+instance Surveyable Treat where
+  type Property Treat = Structural Treat
 deriving via Generically Treat instance Promptable Treat
 
 -- * Reachable types through 'Generically'
@@ -375,13 +404,15 @@ data Outer = Outer
   deriving anyclass (ToJSON, FromJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
 
 instance Describable Inner where describeType _ = "An inner record."
-instance Surveyable Inner
+instance Surveyable Inner where
+  type Property Inner = Structural Inner
 
 instance Describable Outer where
   describeType _ = "An outer record."
   referencedTypes _ = reach @Inner <> reach @Int <> reach @[Text]
 
-instance Surveyable Outer
+instance Surveyable Outer where
+  type Property Outer = Structural Outer
 instance Promptable Outer
 
 -- | A chain of links, each holding the next: a recursive type promoted through 'Generically'.
@@ -435,6 +466,21 @@ callDesc calls n = case calls !! n of (_, desc, _) -> desc
 -- | The schema sent with the n-th recorded call.
 callSchema :: [(Text, Text, Value)] -> Int -> Value
 callSchema calls n = case calls !! n of (_, _, schema) -> schema
+
+-- | A property of a call: the user has a name.
+nameNotEmpty :: PropertyCheck User
+nameNotEmpty = PropertyCheck (Just "The user name is not empty.") (not . T.null . userName)
+
+-- | What the model is told ahead of a call's own properties.
+callHeading :: Text
+callHeading = "For this request, the following properties MUST hold in addition to those in the type description:"
+
+-- | Replies for a 'User': a valid one, one without a name, one without an email address; and a @fine@ verdict.
+validUserJson, noNameJson, noEmailJson, fineJson :: Text
+validUserJson = "{\"userName\":\"Alice\",\"userEmail\":\"alice@example.com\"}"
+noNameJson = "{\"userName\":\"\",\"userEmail\":\"alice@example.com\"}"
+noEmailJson = "{\"userName\":\"Alice\",\"userEmail\":\"\"}"
+fineJson = "{\"verdict\":\"fine\"}"
 
 {- | Run an action against a localhost TCP listener that accepts a connection
 and then never reads from it or writes to it. Binds port 0, so the OS picks a
@@ -505,7 +551,7 @@ main =
               let d = description (Proxy @User)
               assertContains "The following properties MUST hold in your response:" d
               assertContains "The email address is not empty." d
-          , testCase "a bare instance describes the properties of its fields (Guest)" $ do
+          , testCase "a Structural instance describes the properties of its fields (Guest)" $ do
               let d = description (Proxy @Guest)
               assertContains "The following properties MUST hold in your response:" d
               assertContains "- Field guestUser: The email address is not empty." d
@@ -830,6 +876,36 @@ main =
                     Left err -> assertContains "The email address is not empty." err
                     Right r -> assertFailure ("expected a failure, got " <> show r)
                   readIORef seen >>= (@?= 2) . length
+              , testCase "a fine reply about a value breaking only an undescribed property is not accepted" $ do
+                  responses <-
+                    newIORef
+                      ( [ "{\"verdict\":\"fine\",\"value\":{\"voucherCode\":\"\"}}"
+                        , "{\"verdict\":\"improved\",\"value\":{\"voucherCode\":\"SPRING\"}}"
+                        ] ::
+                          [Text]
+                      )
+                  seen <- newIORef ([] :: [(Text, Text, Value)])
+                  result <-
+                    Eff.runPromptResultEff (recordingBackend responses seen) (defaultPromptConfig {maxRetries = 2}) $
+                      Eff.improve (Voucher "")
+                  result @?= Right (Just (Voucher "SPRING"))
+                  calls <- readIORef seen
+                  length calls @?= 2
+                  let (ctx1, _, _) = calls !! 1
+                  assertContains "Violated properties:" ctx1
+                  assertContains "- A property without a description was violated." ctx1
+              , testCase "a fine reply about a value breaking only an undescribed property is an error once retries run out" $ do
+                  responses <- newIORef (["{\"verdict\":\"fine\"}"] :: [Text])
+                  seen <- newIORef ([] :: [(Text, Text, Value)])
+                  result <-
+                    Eff.runPromptResultEff (recordingBackend responses seen) (defaultPromptConfig {maxRetries = 1}) $
+                      Eff.improve (Voucher "")
+                  case result of
+                    Left err -> do
+                      assertContains "Property validation failed:" err
+                      assertContains "- A property without a description was violated." err
+                    Right r -> assertFailure ("expected a failure, got " <> show r)
+                  readIORef seen >>= (@?= 2) . length
               , testCase "the scoped message is not persisted; the raw reply is" $ do
                   responses <-
                     newIORef
@@ -847,6 +923,118 @@ main =
                   assertContains "Here is a value of the type described below" ctx0
                   assertNotContains "Here is a value of the type described below" ctx1
                   assertContains "[assistant] {\"verdict\":\"fine\"}" ctx1
+              ]
+          , testGroup
+              "call-site properties"
+              [ testCase "promptSingleChecked sends the type description of promptSingle, and the call's properties in a message after the context" $ do
+                  (plainResult, plainCalls) <- runRecording [validUserJson] 2 (Eff.context "Hello." >> Eff.promptSingle @User)
+                  (result, calls) <- runRecording [validUserJson] 2 (Eff.context "Hello." >> Eff.promptSingleChecked [nameNotEmpty])
+                  plainResult @?= Right (User "Alice" "alice@example.com")
+                  result @?= Right (User "Alice" "alice@example.com")
+                  length calls @?= 1
+                  -- the type description and schema are those of the plain call, byte for byte
+                  callDesc calls 0 @?= callDesc plainCalls 0
+                  callSchema calls 0 @?= callSchema plainCalls 0
+                  assertNotContains "The user name is not empty." (callDesc calls 0)
+                  -- the call's properties follow the context, in a message of their own
+                  callCtx plainCalls 0 @?= "Hello."
+                  callCtx calls 0 @?= "Hello.\n" <> callHeading <> "\n- The user name is not empty."
+              , testCase "the context after the request holds the reply and no trace of the scoped message" $ do
+                  (result, _) <-
+                    runRecording [validUserJson] 2 $ do
+                      Eff.context "Hello."
+                      user <- Eff.promptSingleChecked [nameNotEmpty]
+                      (ctx :: [ContextItem]) <- get
+                      pure (user, ctx)
+                  result @?= Right (User "Alice" "alice@example.com", [UserMessage "Hello.", AssistantMessage validUserJson])
+              , testCase "a reply that breaks the call's property is retried with a correction naming it" $ do
+                  (result, calls) <- runRecording [noNameJson, validUserJson] 2 (Eff.promptSingleChecked [nameNotEmpty])
+                  result @?= Right (User "Alice" "alice@example.com")
+                  length calls @?= 2
+                  assertNotContains "Violated properties" (callCtx calls 0)
+                  assertContains "Violated properties:" (callCtx calls 1)
+                  assertContains "- The user name is not empty." (callCtx calls 1)
+                  -- the repair turn comes after the scoped message
+                  assertContains (callHeading <> "\n- The user name is not empty.\n[assistant] " <> noNameJson) (callCtx calls 1)
+              , testCase "the call's properties and the type's own share one retry budget" $ do
+                  let replies = [noEmailJson, noNameJson, validUserJson]
+                  (enough, enoughCalls) <- runRecording replies 2 (Eff.promptSingleChecked [nameNotEmpty])
+                  enough @?= Right (User "Alice" "alice@example.com")
+                  length enoughCalls @?= 3
+                  (short, shortCalls) <- runRecording replies 1 (Eff.promptSingleChecked [nameNotEmpty])
+                  case short of
+                    Left err -> do
+                      assertContains "Property validation failed:" err
+                      assertContains "- The user name is not empty." err
+                    Right r -> assertFailure ("expected a failure, got " <> show r)
+                  length shortCalls @?= 2
+              , testCase "a reply that keeps breaking the call's property fails once retries run out" $ do
+                  (result, calls) <- runRecording [noNameJson] 2 (Eff.promptSingleChecked [nameNotEmpty])
+                  case result of
+                    Left err -> assertContains "- The user name is not empty." err
+                    Right r -> assertFailure ("expected a failure, got " <> show r)
+                  -- 1 original + 2 retries
+                  length calls @?= 3
+              , testCase "a call's property without a description is enforced but not told" $ do
+                  (result, calls) <- runRecording [noNameJson, validUserJson] 2 (Eff.promptSingleChecked [PropertyCheck Nothing (not . T.null . userName)])
+                  result @?= Right (User "Alice" "alice@example.com")
+                  length calls @?= 2
+                  assertNotContains callHeading (callCtx calls 0)
+                  assertContains "- A property without a description was violated." (callCtx calls 1)
+              , testCase "no properties of its own sends the same request as promptSingle" $ do
+                  (_, plainCalls) <- runRecording [validUserJson] 2 (Eff.context "Hello." >> Eff.promptSingle @User)
+                  (_, calls) <- runRecording [validUserJson] 2 (Eff.context "Hello." >> Eff.promptSingleChecked @User [])
+                  calls @?= plainCalls
+              , testCase "improveChecked tells the call's properties after the question, and keeps nothing of them" $ do
+                  (result, calls) <-
+                    runRecording [fineJson] 2 $ do
+                      verdict <- Eff.improveChecked [nameNotEmpty] (User "Alice" "alice@example.com")
+                      (ctx :: [ContextItem]) <- get
+                      pure (verdict, ctx)
+                  result @?= Right (Nothing, [AssistantMessage fineJson])
+                  assertContains "Here is a value of the type described below" (callCtx calls 0)
+                  assertBool
+                    "the call's properties come after the question"
+                    ((callHeading <> "\n- The user name is not empty.") `T.isSuffixOf` callCtx calls 0)
+                  assertNotContains "The user name is not empty." (callDesc calls 0)
+              , testCase "improveChecked retries a fine verdict about a value that breaks the call's property" $ do
+                  (result, calls) <-
+                    runRecording
+                      [fineJson, "{\"verdict\":\"improved\",\"value\":" <> validUserJson <> "}"]
+                      2
+                      (Eff.improveChecked [nameNotEmpty] (User "" "alice@example.com"))
+                  result @?= Right (Just (User "Alice" "alice@example.com"))
+                  length calls @?= 2
+                  assertNotContains "Violated properties" (callCtx calls 0)
+                  assertContains "Violated properties:" (callCtx calls 1)
+                  assertContains "- The user name is not empty." (callCtx calls 1)
+              , testCase "improveChecked retries an improved value that breaks the call's property" $ do
+                  (result, calls) <-
+                    runRecording
+                      [ "{\"verdict\":\"improved\",\"value\":" <> noNameJson <> "}"
+                      , "{\"verdict\":\"improved\",\"value\":" <> validUserJson <> "}"
+                      ]
+                      2
+                      (Eff.improveChecked [nameNotEmpty] (User "Alice" "alice@example.com"))
+                  result @?= Right (Just (User "Alice" "alice@example.com"))
+                  length calls @?= 2
+                  assertContains "Violated properties:" (callCtx calls 1)
+                  assertContains "- The user name is not empty." (callCtx calls 1)
+              , testCase "promptToolsChecked tells and enforces the call's property as promptSingleChecked does" $ do
+                  responses <- newIORef [noNameJson, validUserJson]
+                  seen <- newIORef ([] :: [(Text, Text, Value)])
+                  let handler = ToolHandler $ \_ -> pure (Right "fetched page text")
+                      program :: Eff (Tool WebFetch : BaseEs) User
+                      program = Eff.context "Hello." >> Eff.promptToolsChecked [nameNotEmpty] [toolBinding @WebFetch]
+                  result <-
+                    Eff.runPromptResultEff (recordingBackend responses seen) (defaultPromptConfig {maxRetries = 2}) (runTool handler program)
+                  result @?= Right (User "Alice" "alice@example.com")
+                  calls <- readIORef seen
+                  length calls @?= 2
+                  callCtx calls 0 @?= "Hello.\n" <> callHeading <> "\n- The user name is not empty."
+                  assertNotContains "The user name is not empty." (callDesc calls 0)
+                  assertContains "Violated properties:" (callCtx calls 1)
+                  assertContains "- The user name is not empty." (callCtx calls 1)
               ]
           , testGroup
               "Generically (products)"
@@ -1125,7 +1313,7 @@ main =
                   seen <- readIORef seenContexts
                   assertContains "The email address is not empty." (seen !! 1)
                   assertContains "Generate a new, corrected JSON response" (seen !! 1)
-              , testCase "a field's violated property is rejected and named in the correction (bare instance)" $ do
+              , testCase "a field's violated property is rejected and named in the correction (Structural instance)" $ do
                   responses <-
                     newIORef
                       [ "{\"guestLabel\":\"vip\",\"guestUser\":{\"userName\":\"Alice\",\"userEmail\":\"\"}}"
@@ -1142,6 +1330,53 @@ main =
                   assertNotContains "Violated properties" (seen !! 0)
                   assertContains "Violated properties:" (seen !! 1)
                   assertContains "- Field guestUser: The email address is not empty." (seen !! 1)
+              , testCase "a reply breaking only an undescribed property is retried, and the correction says so" $ do
+                  responses <-
+                    newIORef
+                      [ "{\"voucherCode\":\"\"}"
+                      , "{\"voucherCode\":\"SPRING\"}"
+                      ]
+                  seenContexts <- newIORef ([] :: [Text])
+                  let cfg = SeqMockConfig responses seenContexts
+                  result <-
+                    Eff.runPromptResultEff (seqMockBackend cfg) (defaultPromptConfig {maxRetries = 2}) $
+                      Eff.promptSingle @Voucher
+                  result @?= Right (Voucher "SPRING")
+                  seen <- readIORef seenContexts
+                  length seen @?= 2
+                  assertNotContains "Violated properties" (seen !! 0)
+                  assertContains "Violated properties:" (seen !! 1)
+                  assertContains "- A property without a description was violated." (seen !! 1)
+              , testCase "an undescribed property is not listed in the type description" $ do
+                  assertNotContains "The following properties MUST hold" (description (Proxy @Voucher))
+              , testCase "a reply that keeps breaking an undescribed property fails once retries run out" $ do
+                  responses <- newIORef (repeat "{\"voucherCode\":\"\"}")
+                  seenContexts <- newIORef ([] :: [Text])
+                  let cfg = SeqMockConfig responses seenContexts
+                  result <-
+                    Eff.runPromptResultEff (seqMockBackend cfg) (defaultPromptConfig {maxRetries = 2}) $
+                      Eff.promptSingle @Voucher
+                  case result of
+                    Left err -> do
+                      assertContains "Property validation failed:" err
+                      assertContains "- A property without a description was violated." err
+                    Right r -> assertFailure ("expected a failure, got " <> show r)
+                  -- 1 original + 2 retries
+                  readIORef seenContexts >>= (@?= 3) . length
+              , testCase "a described violation is worded as before, with no line about undescribed properties" $ do
+                  responses <-
+                    newIORef
+                      [ "{\"userName\":\"Alice\",\"userEmail\":\"\"}"
+                      , "{\"userName\":\"Alice\",\"userEmail\":\"alice@example.com\"}"
+                      ]
+                  seenContexts <- newIORef ([] :: [Text])
+                  let cfg = SeqMockConfig responses seenContexts
+                  _ <-
+                    Eff.runPromptResultEff (seqMockBackend cfg) (defaultPromptConfig {maxRetries = 2}) $
+                      Eff.promptSingle @User
+                  seen <- readIORef seenContexts
+                  assertContains "- The email address is not empty." (seen !! 1)
+                  assertNotContains "without a description" (seen !! 1)
               , testCase "the class method prompts a bare Text and a [Int]" $ do
                   textResponses <- newIORef ["\"hello\""]
                   textSeen <- newIORef ([] :: [Text])

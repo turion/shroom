@@ -1,12 +1,15 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE UndecidableInstances #-}
 
 module Main (main) where
 
 -- base
 import Data.Int (Int64)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Typeable (Typeable, typeRep)
@@ -30,7 +33,7 @@ import Data.Aeson (ToJSON)
 import Data.OpenApi (ToSchema)
 
 -- universe-base
-import Data.Universe.Class (Universe, universe)
+import Data.Universe.Class (Finite (..), Universe, universe)
 
 -- generics-sop
 import Generics.SOP qualified as SOP
@@ -69,7 +72,7 @@ newtype Email = Email
 
 -- | A property of an 'Email' that should hold.
 data EmailProperty = EmailNotEmpty | EmailHasAtSign
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 -- | How a message should be delivered.
 data Delivery
@@ -104,7 +107,8 @@ data Fruit
 
 $(deriveDescribable ''Person)
 
-instance Surveyable Person
+instance Surveyable Person where
+  type Property Person = Structural Person
 
 $(deriveDescribable ''Email)
 
@@ -114,15 +118,17 @@ instance Surveyable Email where
   propertyHolds email EmailHasAtSign = T.elem '@' (emailAddress email)
   describeProperties _ EmailNotEmpty = Just "The email address is not empty."
   describeProperties _ EmailHasAtSign = Just "The email address must contain an '@' character."
-  examples _ = S.fromList [Email "ada@example.org", Email "alan@example.com"]
+  examples _ = [Email "ada@example.org", Email "alan@example.com"]
 
 $(deriveDescribable ''Delivery)
 
-instance Surveyable Delivery
+instance Surveyable Delivery where
+  type Property Delivery = Structural Delivery
 
 $(deriveDescribable ''Fruit)
 
-instance Surveyable Fruit
+instance Surveyable Fruit where
+  type Property Fruit = Structural Fruit
 
 -- | A name.
 newtype Name = Name Text
@@ -131,7 +137,7 @@ newtype Name = Name Text
 
 -- | A property of a 'Name' that should hold; the second one is informal and undescribed.
 data NameProperty = NameNotEmpty | NameIsReal
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 instance Describable Name where
   describeType _ = "A name."
@@ -143,7 +149,7 @@ instance Surveyable Name where
   describeProperties _ NameNotEmpty = Just "The name must not be empty."
   describeProperties _ NameIsReal = Nothing
 
--- | A hand-written product, surveyed structurally by the default.
+-- | A hand-written product, whose 'Property' is 'Structural'.
 data Contact = Contact
   { contactName :: Name
   , contactEmail :: Email
@@ -154,7 +160,8 @@ data Contact = Contact
 instance Describable Contact where
   describeType _ = "A contact."
 
-instance Surveyable Contact
+instance Surveyable Contact where
+  type Property Contact = Structural Contact
 
 -- | A hand-written product with positional fields, surveyed with the structural property written out by hand.
 data Pair = Pair Name Email
@@ -198,7 +205,7 @@ data Registration = Registration
 
 -- | A property of a whole 'Registration' that should hold.
 data RegistrationProperty = RegistrationEmailMentionsName
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 instance Describable Registration where
   describeType _ = "A registration."
@@ -209,6 +216,46 @@ instance Surveyable Registration where
   propertyHolds r (Right p) = structuralHolds r p
   describeProperties _ (Left RegistrationEmailMentionsName) = Just "The email address must contain the registrant's name."
   describeProperties px (Right p) = describeStructural px p
+
+-- | A guest list: a record with container fields, whose 'Property' is 'Structural'.
+data Guests = Guests
+  { guestsHost :: Name
+  , guestsInvited :: [Name]
+  , guestsPlusOne :: Maybe Name
+  }
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (ToJSON, ToSchema, SOP.Generic, SOP.HasDatatypeInfo)
+
+instance Describable Guests where
+  describeType _ = "A guest list."
+
+instance Surveyable Guests where
+  type Property Guests = Structural Guests
+
+-- | A 'Foldable' container of a user, which has the properties of its elements through 'Every'.
+newtype Roster a = Roster [a]
+  deriving stock (Eq, Ord, Show, Generic, Foldable)
+  deriving anyclass (ToJSON)
+
+instance (Describable a) => Describable (Roster a) where
+  describeType _ = "A roster."
+
+deriving via (Every "Every entry" Roster a) instance (Surveyable a) => Surveyable (Roster a)
+
+{- | A recursive type that states a custom 'Property' instead of 'Structural' and keeps the
+properties of its heading, checked on every subsection too.
+-}
+data Section = Section {heading :: Name, subsections :: [Section]}
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (ToJSON)
+
+instance Describable Section where
+  describeType _ = "A section."
+
+instance Surveyable Section where
+  type Property Section = NameProperty
+  propertyHolds s p = propertyHolds (heading s) p && everyHolds (subsections s) p
+  describeProperties _ = describeProperties (Proxy @Name)
 
 -- * Reachable types
 
@@ -259,7 +306,7 @@ instance Describable Address where
 
 instance Surveyable Address where
   type Property Address = Void
-  examples _ = S.singleton (Address (Street "Main Street") "Hull")
+  examples _ = [Address (Street "Main Street") "Hull"]
 
 -- No 'referencedTypes': a hand-written instance contributes no reachable types unless it says so.
 instance Describable Mood where describeType _ = "A mood."
@@ -719,11 +766,92 @@ main =
           , violations "an own property violation is found" 1 (Registration (Name "Ada") (Email "bob@example.org"))
           , violations "a field property violation is found" 1 (Registration (Name "") (Email "ada@example.org"))
           ]
+      , testGroup
+          "containers have the properties of their elements"
+          [ testCase "Maybe: the element's property is told with the label \"If present\"" $
+              describeProperties (Proxy @(Maybe Name)) NameNotEmpty @?= Just "If present: The name must not be empty."
+          , testCase "Maybe: an undescribed element property stays undescribed" $
+              describeProperties (Proxy @(Maybe Name)) NameIsReal @?= Nothing
+          , testCase "Maybe: the property holds vacuously on Nothing, and on a Just where it holds" $ do
+              propertyHolds (Nothing :: Maybe Name) NameNotEmpty @?= True
+              propertyHolds (Just (Name "Ada")) NameNotEmpty @?= True
+          , testCase "Maybe: the property fails on a Just that violates it" $
+              propertyHolds (Just (Name "")) NameNotEmpty @?= False
+          , testCase "list: the element's property is told with the label \"Every element\"" $
+              describeProperties (Proxy @[Name]) NameNotEmpty @?= Just "Every element: The name must not be empty."
+          , testCase "list: the property holds vacuously on [], and when it holds for every element" $ do
+              propertyHolds ([] :: [Name]) NameNotEmpty @?= True
+              propertyHolds [Name "Ada", Name "Alan"] NameNotEmpty @?= True
+          , testCase "list: the property fails when one element fails" $
+              propertyHolds [Name "Ada", Name "", Name "Alan"] NameNotEmpty @?= False
+          , testCase "NonEmpty and Set use the same label and check every element" $ do
+              describeProperties (Proxy @(NonEmpty Name)) NameNotEmpty @?= Just "Every element: The name must not be empty."
+              describeProperties (Proxy @(S.Set Name)) NameNotEmpty @?= Just "Every element: The name must not be empty."
+              propertyHolds (Name "Ada" :| [Name ""]) NameNotEmpty @?= False
+              propertyHolds (S.fromList [Name "Ada", Name "Alan"]) NameNotEmpty @?= True
+              propertyHolds (S.fromList [Name "Ada", Name ""]) NameNotEmpty @?= False
+          , testCase "the properties of a container are its element's, in the same universe" $ do
+              universeF @(Property (Maybe Name)) @?= universeF @(Property Name)
+              universeF @(Property [Name]) @?= universeF @(Property Name)
+          , testCase "a container of an element without properties has none" $ do
+              length (typeProperties @[Int]) @?= 0
+              length (typeProperties @(Maybe Int)) @?= 0
+          , contains "a container field with a Structural property lists the host's property" (description (Proxy @Guests)) "- Field guestsHost: The name must not be empty."
+          , contains "a list field with a Structural property lists the element's property" (description (Proxy @Guests)) "- Field guestsInvited: Every element: The name must not be empty."
+          , contains "a Maybe field with a Structural property lists the element's property" (description (Proxy @Guests)) "- Field guestsPlusOne: If present: The name must not be empty."
+          , testCase "a type with container fields and a Structural property checks every element" $ do
+              let guests = Guests (Name "Ada") [Name "Alan", Name "Grace"] (Just (Name "Edsger"))
+                  violated g = length [() | c <- typeProperties @Guests, not (c.holds g)]
+              violated guests @?= 0
+              violated guests {guestsInvited = [Name "Alan", Name ""]} @?= 1
+              violated guests {guestsPlusOne = Just (Name "")} @?= 1
+              violated guests {guestsInvited = [], guestsPlusOne = Nothing} @?= 0
+              violated guests {guestsHost = Name ""} @?= 1
+          , testCase "a Foldable container of one's own derives its instance via Every the same way" $ do
+              describeProperties (Proxy @(Roster Name)) NameNotEmpty @?= Just "Every entry: The name must not be empty."
+              propertyHolds (Roster [] :: Roster Name) NameNotEmpty @?= True
+              propertyHolds (Roster [Name "Ada", Name ""]) NameNotEmpty @?= False
+          , testCase "a recursive type with a custom property instead of Structural keeps its heading's properties on every subsection" $ do
+              let ok = Section (Name "Intro") [Section (Name "Background") [], Section (Name "Method") [Section (Name "Data") []]]
+                  bad = Section (Name "Intro") [Section (Name "Method") [Section (Name "") []]]
+              length (typeProperties @Section) @?= 2
+              propertyLines (typeProperties @Section) @?= ["- The name must not be empty."]
+              propertyHolds ok NameNotEmpty @?= True
+              propertyHolds bad NameNotEmpty @?= False
+          ]
+      , testGroup
+          "PropertyCheck"
+          [ testCase "description lists the described properties in the order of universeF and leaves the undescribed one out" $ do
+              let propertySection = takeWhile (T.isPrefixOf "- ") $ drop 1 $ dropWhile (/= "The following properties MUST hold in your response:") $ T.lines $ description (Proxy @Registration)
+              propertySection
+                @?= [ "- The email address must contain the registrant's name."
+                    , "- Field registrationName: The name must not be empty."
+                    , "- Field registrationEmail: The email address is not empty."
+                    , "- Field registrationEmail: The email address must contain an '@' character."
+                    ]
+          , testCase "typeProperties has one entry per element of the universe, described and checked like it" $ do
+              let checks = typeProperties @Registration
+                  values = [Registration (Name "Ada") (Email "ada@example.org"), Registration (Name "") (Email "ada@example.org"), Registration (Name "Ada") (Email "bob")]
+              length checks @?= length (universeF @(Property Registration))
+              length checks @?= 5
+              [c.description | c <- checks] @?= [describeProperties (Proxy @Registration) p | p <- universeF]
+              mapM_ (\v -> [c.holds v | c <- checks] @?= [propertyHolds v p | p <- universeF]) values
+          , testCase "propertyLines gives a line per described property, in order, and none for an undescribed one" $ do
+              propertyLines [PropertyCheck {description = Just "The number should be even", holds = even}, PropertyCheck Nothing (const True), PropertyCheck (Just "The number should be positive") (> (0 :: Int))]
+                @?= ["- The number should be even", "- The number should be positive"]
+              propertyLines ([] :: [PropertyCheck Int]) @?= []
+          , testCase "PropertyCheck is built by record syntax next to the description function" $ do
+              let c = PropertyCheck {description = Just "The number should be even", holds = even} :: PropertyCheck Int
+              c.description @?= Just "The number should be even"
+              assertBool "even 4 holds" (c.holds 4)
+              assertBool "even 3 does not hold" (not (c.holds 3))
+              assertBool "the description function is still callable" ("A whole number." `T.isInfixOf` description (Proxy @Int64))
+          ]
       ]
   where
     violations name expected v =
       testCase name $
-        length (filter (not . propertyHolds v) (universe @(Property Registration))) @?= expected
+        length (filter (not . propertyHolds v) (universeF @(Property Registration))) @?= expected
     contains name rendered needle =
       testCase name $
         assertBool ("expected " <> show needle <> " in " <> show rendered) (needle `T.isInfixOf` rendered)

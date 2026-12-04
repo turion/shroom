@@ -26,10 +26,9 @@ import Data.OpenApi (ToSchema)
 import Generics.SOP qualified as SOP
 
 -- containers
-import Data.Set qualified as S
 
 -- universe-base
-import Data.Universe.Class (Universe)
+import Data.Universe.Class (Finite, Universe)
 
 -- shroom
 
@@ -63,7 +62,7 @@ data Coordinate = Coordinate
 
 -- | A property of a user that should hold.
 data UserProperty = UserEmailNotEmpty | UserEmailHasAtSign
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 $(deriveDescribable ''User)
 
@@ -79,12 +78,14 @@ instance Promptable User
 $(deriveDescribable ''Counter)
 
 instance Surveyable Counter where
-  examples _ = S.singleton (Counter 0)
+  type Property Counter = Structural Counter
+  examples _ = [Counter 0]
 
 instance Promptable Counter
 
 $(deriveDescribable ''Coordinate)
 
-instance Surveyable Coordinate
+instance Surveyable Coordinate where
+  type Property Coordinate = Structural Coordinate
 
 instance Promptable Coordinate

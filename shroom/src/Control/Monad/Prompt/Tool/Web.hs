@@ -62,7 +62,6 @@ import GHC.Generics (Generic)
 import Data.Vector qualified as V
 
 -- containers
-import Data.Set qualified as S
 
 -- openapi3
 import Data.OpenApi (ToSchema)
@@ -90,7 +89,7 @@ import Network.HTTP.Req (
 import Network.HTTP.Req qualified as Req
 
 -- universe-base
-import Data.Universe.Class (Universe)
+import Data.Universe.Class (Finite, Universe)
 
 -- shroom
 
@@ -117,7 +116,7 @@ data WebFetchProperty
     WebFetchUrlScheme
   | -- | Must contain only URL-safe characters
     WebFetchUrlSafeChars
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 $(deriveDescribable ''WebFetch)
 
@@ -132,10 +131,9 @@ instance Surveyable WebFetch where
   propertyHolds (WebFetch url) WebFetchUrlSafeChars =
     T.all (\c -> isAlphaNum c || c `elem` ("-._~:/?#[]@!$&'()*+,;=%" :: String)) url
   examples _ =
-    S.fromList
-      [ WebFetch "https://example.com"
-      , WebFetch "https://en.wikipedia.org/wiki/Haskell_%28programming_language%29"
-      ]
+    [ WebFetch "https://en.wikipedia.org/wiki/Haskell_%28programming_language%29"
+    , WebFetch "https://example.com"
+    ]
 
 instance Promptable WebFetch
 
@@ -212,7 +210,7 @@ data DuckDuckGoSearchProperty
     DuckDuckGoSearchQueryNotEmpty
   | -- | Only alphanumerics, spaces, basic punctuation
     DuckDuckGoSearchQuerySafeChars
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 instance Surveyable DuckDuckGoSearch where
   type Property DuckDuckGoSearch = DuckDuckGoSearchProperty
@@ -224,10 +222,9 @@ instance Surveyable DuckDuckGoSearch where
   propertyHolds (DuckDuckGoSearch q) DuckDuckGoSearchQuerySafeChars =
     T.all (\c -> isAlphaNum c || c `elem` (" .,'-" :: String)) q
   examples _ =
-    S.fromList
-      [ DuckDuckGoSearch "Haskell programming language"
-      , DuckDuckGoSearch "Simon Peyton Jones"
-      ]
+    [ DuckDuckGoSearch "Haskell programming language"
+    , DuckDuckGoSearch "Simon Peyton Jones"
+    ]
 
 instance Promptable DuckDuckGoSearch
 
@@ -300,7 +297,7 @@ data WikipediaSearchProperty
     WikipediaSearchQueryNotEmpty
   | -- | Only alphanumerics, spaces, basic punctuation
     WikipediaSearchQuerySafeChars
-  deriving (Bounded, Enum, Universe, Eq, Ord, Show)
+  deriving (Bounded, Enum, Universe, Finite, Eq, Ord, Show)
 
 $(deriveDescribable ''WikipediaSearch)
 
@@ -314,10 +311,9 @@ instance Surveyable WikipediaSearch where
   propertyHolds (WikipediaSearch q) WikipediaSearchQuerySafeChars =
     T.all (\c -> isAlphaNum c || c `elem` (" .,'-" :: String)) q
   examples _ =
-    S.fromList
-      [ WikipediaSearch "Haskell monad tutorial"
-      , WikipediaSearch "functional programming"
-      ]
+    [ WikipediaSearch "Haskell monad tutorial"
+    , WikipediaSearch "functional programming"
+    ]
 
 instance Promptable WikipediaSearch
 
