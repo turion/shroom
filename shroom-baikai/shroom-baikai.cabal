@@ -64,7 +64,7 @@ common opts
     -Winvalid-haddock
 
   build-depends:
-    aeson >=2.2.5.1 && <2.3,
+    aeson >=2.2.5.1 && <2.4,
     baikai >=0.7.0 && <0.12,
     baikai-claude >=0.7.0 && <0.8,
     baikai-effectful >=0.4.0 && <0.6,
@@ -132,7 +132,7 @@ executable shroom-conference-claude
   hs-source-dirs: app
   main-is: Claude.hs
   build-depends:
-    time ^>=1.14
+    time >=1.14 && <1.17
 
 -- Offline: talks only to a localhost socket opened by the test itself, so
 -- unlike the integration suites it is not behind the @online@ flag, and the
