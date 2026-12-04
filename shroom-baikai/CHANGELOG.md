@@ -1,6 +1,6 @@
 # Revision history for shroom-baikai
 
-## 0.1.1.0 -- unreleased
+## 0.1.1.0 -- 2026-12-04
 
 * The bounds admit aeson 2.3 and time 1.16.
 * aeson 2.2.5.1 is the lowest admitted version, since older ones are open to a denial of service

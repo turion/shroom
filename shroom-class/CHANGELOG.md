@@ -1,6 +1,6 @@
 # Revision history for shroom-class
 
-## 0.1.1.0 -- unreleased
+## 0.1.1.0 -- 2026-12-04
 
 * `deriveDescribableWithOptions` and `deriveDescribableExpWithOptions` describe a type that is
   encoded with its own aeson `Options` by the keys and tags the model writes, each followed by
